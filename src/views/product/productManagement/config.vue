@@ -545,6 +545,8 @@ const formalAgreementTypes = productAgreementTypes;
 const agreementTypeOptions = productAgreementTypes;
 const agreementTypeLabel = (value: string) => dictionaries.agreementTypes.find((item) => item.value === value)?.label || value;
 const createEmptyAgreement = (): AgreementConfigItem => ({
+    apiData: undefined,
+    id: undefined,
     configType: 'productFile',
     code: '',
     name: '',
@@ -700,6 +702,8 @@ const saveAgreementConfig = async () => {
     try {
         if (form.productId != null) {
             const doc = toProductRequest({ ...form, agreements: [item] }).docList![0];
+            // 新增不能沿用上一次编辑的文件标识，否则会误发 PUT 覆盖旧文件。
+            if (editingAgreementIndex.value < 0) delete doc.docId;
             await saveProductDocument(doc);
             submitted = true;
             agreementDialogVisible.value = false;

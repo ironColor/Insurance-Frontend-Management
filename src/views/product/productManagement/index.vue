@@ -54,7 +54,7 @@
       </el-table>
       <pagination v-show="total > 0" v-model:page="query.pageNum" v-model:limit="query.pageSize" :total="total" @pagination="load" />
     </el-card>
-    <el-dialog v-model="qrVisible" title="产品二维码" width="380px" @closed="clearQr"
+    <el-dialog v-model="qrVisible" title="产品二维码" width="min(460px, calc(100vw - 32px))" @closed="clearQr"
       ><div v-loading="qrLoading" class="qr-box">
         <img v-if="qrUrl" class="product-qr" :src="qrUrl" alt="产品投保二维码" />
         <el-empty v-else-if="!qrLoading" description="二维码生成失败，请重试" :image-size="100" />
@@ -198,8 +198,10 @@ onBeforeUnmount(clearQr);
   padding: 8px 20px 24px;
 }
 .product-qr {
-  width: 190px;
-  height: 190px;
+  width: 320px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1;
   margin: auto;
   display: block;
   object-fit: contain;
