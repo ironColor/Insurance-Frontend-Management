@@ -266,49 +266,51 @@
                     </button>
                 </section>
 
-                <section v-show="activeTab === 'agreement'" class="normal-section">
+                <section v-show="activeTab === 'productFile' || activeTab === 'agreement'" class="normal-section">
                     <div class="agreement-heading">
-                        <div>
-                            <div class="section-title">协议配置管理</div>
-                            <p>统一维护投保所需的产品文件与平台正式协议</p>
-                        </div>
+                        <div class="section-title">{{ isProductFileTab ? '产品文件管理' : '协议配置管理' }}</div>
                     </div>
 
                     <div class="agreement-toolbar">
-                        <el-input v-model="agreementFilters.keyword" clearable placeholder="搜索名称/标题/编号" @keyup.enter="searchAgreements" />
-                        <el-select v-model="agreementFilters.configType" clearable placeholder="全部配置类型">
-                            <el-option label="产品文件" value="productFile" />
-                            <el-option label="协议配置" value="agreement" />
-                        </el-select>
-                        <el-select v-model="agreementFilters.agreementType" clearable placeholder="全部协议类型">
-                            <el-option v-for="item in agreementTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+                        <el-input
+                            v-model="documentFilters[documentTab].keyword"
+                            clearable
+                            :placeholder="isProductFileTab ? '搜索文件名称/编号' : '搜索协议标题/编号'"
+                            @keyup.enter="searchAgreements"
+                        />
+                        <el-select
+                            v-model="documentFilters[documentTab].agreementType"
+                            clearable
+                            :placeholder="isProductFileTab ? '全部文件类型' : '全部协议类型'"
+                        >
+                            <el-option v-for="item in dictionaries.agreementTypes" :key="item.value" :label="item.label" :value="item.value" />
                         </el-select>
                         <div class="agreement-query-actions">
                             <el-button type="primary" @click="searchAgreements">查询</el-button>
                             <el-button @click="resetAgreementFilters">重置</el-button>
                         </div>
-                        <el-button class="agreement-add-button" type="primary" @click="openAgreementDialog()">＋ 新增配置</el-button>
+                        <el-button class="agreement-add-button" type="primary" @click="openAgreementDialog()">
+                            ＋ {{ isProductFileTab ? '新增产品文件' : '新增协议' }}
+                        </el-button>
                     </div>
 
                     <div class="agreement-table-wrap">
-                        <el-table :data="filteredAgreements" border empty-text="暂无符合条件的协议配置">
+                        <el-table
+                            :key="documentTab"
+                            :data="filteredAgreements"
+                            border
+                            :empty-text="isProductFileTab ? '暂无符合条件的产品文件' : '暂无符合条件的协议'"
+                        >
                             <el-table-column label="序号" width="66" align="center">
                                 <template #default="s">{{ s.$index + 1 }}</template>
                             </el-table-column>
-                            <el-table-column label="配置类型" width="100">
-                                <template #default="s">
-                                    <el-tag :type="s.row.configType === 'agreement' ? 'warning' : 'primary'" effect="light">
-                                        {{ agreementConfigTypeText(s.row.configType) }}
-                                    </el-tag>
-                                </template>
-                            </el-table-column>
-                            <el-table-column prop="name" label="名称/标题" min-width="210" show-overflow-tooltip />
-                            <el-table-column label="协议类型" width="120">
+                            <el-table-column prop="name" :label="isProductFileTab ? '文件名称' : '协议标题'" min-width="210" show-overflow-tooltip />
+                            <el-table-column :label="isProductFileTab ? '文件类型' : '协议类型'" width="120">
                                 <template #default="s"
                                     ><el-tag type="info" effect="plain">{{ agreementTypeLabel(s.row.agreementType) }}</el-tag></template
                                 >
                             </el-table-column>
-                            <el-table-column label="版本号" width="90" align="center">
+                            <el-table-column v-if="!isProductFileTab" label="版本号" width="90" align="center">
                                 <template #default="s">{{ s.row.version || '-' }}</template>
                             </el-table-column>
                             <el-table-column label="内容类型" width="90" align="center">
@@ -321,7 +323,7 @@
                                     </span>
                                 </template>
                             </el-table-column>
-                            <el-table-column label="排序" width="70" align="center">
+                            <el-table-column v-if="isProductFileTab" label="排序" width="70" align="center">
                                 <template #default="s">{{ s.row.sort ?? '-' }}</template>
                             </el-table-column>
                             <el-table-column prop="updatedAt" label="更新时间" width="168" />
@@ -336,43 +338,20 @@
 
                     <el-dialog
                         v-model="agreementDialogVisible"
-                        :title="agreementDialogTitle"
+                        :title="`${editingAgreementIndex >= 0 ? '编辑' : '新增'}${isProductFileForm ? '产品文件' : '协议'}`"
                         width="min(860px, calc(100vw - 32px))"
                         append-to-body
                         destroy-on-close
                     >
                         <div v-loading="documentLoading" class="agreement-dialog-body">
-                            <div class="config-type-grid">
-                                <button
-                                    type="button"
-                                    class="config-type-card"
-                                    :class="{ active: agreementForm.configType === 'productFile' }"
-                                    @click="selectAgreementConfigType('productFile')"
-                                >
-                                    <span class="config-type-icon">文</span>
-                                    <span><b>产品文件</b><small>投保须知、产品条款、服务协议等</small></span>
-                                    <i>支持文字、链接、附件三种内容形式</i>
-                                </button>
-                                <button
-                                    type="button"
-                                    class="config-type-card"
-                                    :class="{ active: agreementForm.configType === 'agreement' }"
-                                    @click="selectAgreementConfigType('agreement')"
-                                >
-                                    <span class="config-type-icon">协</span>
-                                    <span><b>协议配置</b><small>用户服务协议、隐私政策等正式协议</small></span>
-                                    <i>支持版本管理和富文本正文编辑</i>
-                                </button>
-                            </div>
-
                             <el-form :model="agreementForm" label-position="top" class="agreement-form">
-                                <template v-if="agreementForm.configType === 'productFile'">
+                                <template v-if="isProductFileForm">
                                     <div class="agreement-form-grid">
-                                        <el-form-item label="协议编号">
-                                            <el-input v-model="agreementForm.code" placeholder="选填，例如 AGR-2024-001" />
+                                        <el-form-item label="文件编号">
+                                            <el-input v-model="agreementForm.code" placeholder="请输入文件编号（选填）" />
                                         </el-form-item>
-                                        <el-form-item label="协议名称" required>
-                                            <el-input v-model="agreementForm.name" placeholder="请输入协议名称" />
+                                        <el-form-item label="文件名称" required>
+                                            <el-input v-model="agreementForm.name" placeholder="请输入文件名称" />
                                         </el-form-item>
                                     </div>
 
@@ -383,90 +362,81 @@
                                             <el-radio-button value="attachment">附件</el-radio-button>
                                         </el-radio-group>
                                     </el-form-item>
+                                </template>
 
-                                    <el-form-item v-if="agreementForm.contentType === 'text'" label="文件内容" required class="agreement-editor-item">
-                                        <Editor v-model="agreementForm.content" :min-height="250" />
+                                <div v-else class="agreement-form-grid formal-agreement-grid">
+                                    <el-form-item label="协议类型" required>
+                                        <el-select v-model="agreementForm.agreementType" placeholder="请选择协议类型">
+                                            <el-option
+                                                v-for="item in dictionaries.agreementTypes"
+                                                :key="item.value"
+                                                :label="item.label"
+                                                :value="item.value"
+                                            />
+                                        </el-select>
                                     </el-form-item>
-                                    <el-form-item v-else-if="agreementForm.contentType === 'link'" label="链接地址" required>
-                                        <div class="agreement-link-input">
-                                            <el-input v-model="agreementForm.link" placeholder="请输入以 http:// 或 https:// 开头的完整地址" />
-                                            <el-button @click="testAgreementLink">测试链接</el-button>
+                                    <el-form-item label="协议标题" required>
+                                        <el-input v-model="agreementForm.name" placeholder="请输入协议标题" />
+                                    </el-form-item>
+                                    <el-form-item label="协议版本号">
+                                        <el-input v-model="agreementForm.version" placeholder="例如 V2.1.0" />
+                                        <small class="field-tip">修改协议内容时，建议同步更新版本号</small>
+                                    </el-form-item>
+                                    <el-form-item label="是否启用">
+                                        <div class="agreement-switch">
+                                            <el-switch v-model="agreementForm.enabled" /><span>{{ agreementForm.enabled ? '启用' : '停用' }}</span>
                                         </div>
                                     </el-form-item>
-                                    <el-form-item v-else label="上传附件" required>
-                                        <el-upload
-                                            class="agreement-upload"
-                                            drag
-                                            :auto-upload="false"
-                                            :show-file-list="false"
-                                            :on-change="handleAgreementFileChange"
-                                        >
-                                            <div class="upload-symbol">⇧</div>
-                                            <div class="upload-copy">
-                                                <b>{{ agreementForm.fileName || '点击或拖拽文件到此处上传' }}</b>
-                                                <small>支持 PDF、Word、Excel、图片，单个文件不超过 20MB</small>
-                                            </div>
-                                        </el-upload>
-                                    </el-form-item>
+                                </div>
 
-                                    <div class="agreement-form-grid agreement-meta-grid">
-                                        <el-form-item label="协议类型" required>
-                                            <el-select v-model="agreementForm.agreementType" placeholder="请选择协议类型">
-                                                <el-option
-                                                    v-for="item in productAgreementTypes"
-                                                    :key="item.value"
-                                                    :label="item.label"
-                                                    :value="item.value"
-                                                />
-                                            </el-select>
-                                        </el-form-item>
-                                        <el-form-item label="排序">
-                                            <el-input-number v-model="agreementForm.sort" :min="1" :controls="false" />
-                                        </el-form-item>
-                                        <el-form-item label="是否启用">
-                                            <div class="agreement-switch">
-                                                <el-switch v-model="agreementForm.enabled" /><span>{{
-                                                    agreementForm.enabled ? '启用' : '停用'
-                                                }}</span>
-                                            </div>
-                                        </el-form-item>
-                                        <el-form-item label="备注" class="agreement-remark-item">
-                                            <el-input v-model="agreementForm.remark" type="textarea" :rows="3" placeholder="请输入备注信息" />
-                                        </el-form-item>
+                                <el-form-item v-if="agreementForm.contentType === 'link'" label="链接地址" required>
+                                    <div class="agreement-link-input">
+                                        <el-input v-model="agreementForm.link" placeholder="请输入以 http:// 或 https:// 开头的完整地址" />
+                                        <el-button @click="testAgreementLink">测试链接</el-button>
                                     </div>
-                                </template>
+                                </el-form-item>
+                                <el-form-item v-else-if="agreementForm.contentType === 'attachment'" label="上传附件" required>
+                                    <el-upload
+                                        class="agreement-upload"
+                                        drag
+                                        :auto-upload="false"
+                                        :show-file-list="false"
+                                        :on-change="handleAgreementFileChange"
+                                    >
+                                        <div class="upload-symbol">⇧</div>
+                                        <div class="upload-copy">
+                                            <b>{{ agreementForm.fileName || '点击或拖拽文件到此处上传' }}</b>
+                                            <small>支持 PDF、Word、JPG、PNG，单个文件不超过 20MB</small>
+                                        </div>
+                                    </el-upload>
+                                </el-form-item>
+                                <el-form-item v-else :label="isProductFileForm ? '文件内容' : '协议内容'" required class="agreement-editor-item">
+                                    <Editor v-model="agreementForm.content" :min-height="isProductFileForm ? 250 : 320" />
+                                </el-form-item>
 
-                                <template v-else>
-                                    <div class="agreement-form-grid formal-agreement-grid">
-                                        <el-form-item label="协议类型" required>
-                                            <el-select v-model="agreementForm.agreementType" placeholder="请选择协议类型">
-                                                <el-option
-                                                    v-for="item in formalAgreementTypes"
-                                                    :key="item.value"
-                                                    :label="item.label"
-                                                    :value="item.value"
-                                                />
-                                            </el-select>
-                                        </el-form-item>
-                                        <el-form-item label="协议标题" required>
-                                            <el-input v-model="agreementForm.name" placeholder="请输入协议标题" />
-                                        </el-form-item>
-                                        <el-form-item label="协议版本号">
-                                            <el-input v-model="agreementForm.version" placeholder="例如 V2.1.0" />
-                                            <small class="field-tip">修改协议内容时，建议同步更新版本号</small>
-                                        </el-form-item>
-                                        <el-form-item label="是否启用">
-                                            <div class="agreement-switch">
-                                                <el-switch v-model="agreementForm.enabled" /><span>{{
-                                                    agreementForm.enabled ? '启用' : '停用'
-                                                }}</span>
-                                            </div>
-                                        </el-form-item>
-                                    </div>
-                                    <el-form-item label="协议内容" required class="agreement-editor-item">
-                                        <Editor v-model="agreementForm.content" :min-height="320" />
+                                <div v-if="isProductFileForm" class="agreement-form-grid agreement-meta-grid">
+                                    <el-form-item label="文件类型" required>
+                                        <el-select v-model="agreementForm.agreementType" placeholder="请选择文件类型">
+                                            <el-option
+                                                v-for="item in dictionaries.agreementTypes"
+                                                :key="item.value"
+                                                :label="item.label"
+                                                :value="item.value"
+                                            />
+                                        </el-select>
                                     </el-form-item>
-                                </template>
+                                    <el-form-item label="排序">
+                                        <el-input-number v-model="agreementForm.sort" :min="1" :controls="false" />
+                                    </el-form-item>
+                                    <el-form-item label="是否启用">
+                                        <div class="agreement-switch">
+                                            <el-switch v-model="agreementForm.enabled" /><span>{{ agreementForm.enabled ? '启用' : '停用' }}</span>
+                                        </div>
+                                    </el-form-item>
+                                    <el-form-item label="备注" class="agreement-remark-item">
+                                        <el-input v-model="agreementForm.remark" type="textarea" :rows="3" placeholder="请输入备注信息" />
+                                    </el-form-item>
+                                </div>
                             </el-form>
                         </div>
 
@@ -530,24 +500,23 @@ import type { UploadFile } from 'element-plus';
 const route = useRoute();
 const router = useRouter();
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
-const tabs: { name: ProductConfigSection; label: string }[] = [
+type ProductConfigTab = ProductConfigSection | 'productFile';
+const tabs: { name: ProductConfigTab; label: string }[] = [
     { name: 'basic', label: '基础信息配置' },
     { name: 'plan', label: '产品配置' },
     { name: 'intro', label: '介绍页配置' },
     { name: 'fields', label: '投保信息配置' },
     { name: 'read', label: '强制阅读' },
-    { name: 'agreement', label: '协议文件配置' }
+    { name: 'productFile', label: '产品文件' },
+    { name: 'agreement', label: '协议配置' }
 ];
 const units = ref<DeptVO[]>([]);
 const dictionaries = reactive<ProductDictionaries>({ fieldTypes: [], formatRules: [], businessRules: [], agreementTypes: [] });
-const productAgreementTypes = computed(() => dictionaries.agreementTypes);
-const formalAgreementTypes = productAgreementTypes;
-const agreementTypeOptions = productAgreementTypes;
 const agreementTypeLabel = (value: string) => dictionaries.agreementTypes.find((item) => item.value === value)?.label || value;
-const createEmptyAgreement = (): AgreementConfigItem => ({
+const createEmptyAgreement = (configType: AgreementConfigType): AgreementConfigItem => ({
     apiData: undefined,
     id: undefined,
-    configType: 'productFile',
+    configType,
     code: '',
     name: '',
     agreementType: dictionaries.agreementTypes[0]?.value || '',
@@ -562,10 +531,10 @@ const createEmptyAgreement = (): AgreementConfigItem => ({
     remark: '',
     updatedAt: ''
 });
-const tabNames = tabs.map((item) => item.name);
-const activeTab = ref<ProductConfigSection>(
-    tabNames.includes(String(route.query.tab) as ProductConfigSection) ? (String(route.query.tab) as ProductConfigSection) : 'basic'
-);
+const getInitialTab = () => tabs.find((item) => item.name === route.query.tab)?.name ?? 'basic';
+const activeTab = ref<ProductConfigTab>(getInitialTab());
+const isProductFileTab = computed(() => activeTab.value === 'productFile');
+const documentTab = computed<AgreementConfigType>(() => (isProductFileTab.value ? 'productFile' : 'agreement'));
 const productIndex = ref(0);
 const planIndex = ref(0);
 const saving = ref(false);
@@ -578,12 +547,13 @@ const documentLoading = ref(false);
 let agreementUploadSequence = 0;
 const companyLoading = ref(false);
 const companyOptions = ref<InsuranceCompanyVO[]>([]);
-const agreementFilters = reactive({ keyword: '', configType: '', agreementType: '' });
-const agreementQuery = reactive({ keyword: '', configType: '', agreementType: '' });
+const createDocumentFilter = () => ({ keyword: '', agreementType: '' });
+const documentFilters = reactive({ productFile: createDocumentFilter(), agreement: createDocumentFilter() });
+const documentQueries = reactive({ productFile: createDocumentFilter(), agreement: createDocumentFilter() });
 const agreementDialogVisible = ref(false);
-const agreementDialogTitle = ref('新增配置');
 const editingAgreementIndex = ref(-1);
-const agreementForm = reactive<AgreementConfigItem>(createEmptyAgreement());
+const agreementForm = reactive<AgreementConfigItem>(createEmptyAgreement('productFile'));
+const isProductFileForm = computed(() => agreementForm.configType === 'productFile');
 const isCopy = computed(() => Boolean(route.query.copy));
 const form = reactive<ProductConfig>(createProductConfig());
 const changeBusinessDepartment = () => {
@@ -604,53 +574,40 @@ const forceReadRuleSummary = computed(() => {
     return rules.join('并且');
 });
 const filteredAgreements = computed(() => {
-    const keyword = agreementQuery.keyword.trim().toLowerCase();
+    const configType = documentTab.value;
+    const query = documentQueries[configType];
+    const keyword = query.keyword.trim().toLowerCase();
     return form.agreements.filter((item) => {
+        if (item.configType !== configType) return false;
         const matchesKeyword = !keyword || [item.name, item.code].some((value) => value?.toLowerCase().includes(keyword));
-        const matchesConfigType = !agreementQuery.configType || item.configType === agreementQuery.configType;
-        const matchesAgreementType = !agreementQuery.agreementType || item.agreementType === agreementQuery.agreementType;
-        return matchesKeyword && matchesConfigType && matchesAgreementType;
+        const matchesAgreementType = !query.agreementType || item.agreementType === query.agreementType;
+        return matchesKeyword && matchesAgreementType;
     });
 });
-const agreementConfigTypeText = (type: AgreementConfigType) => (type === 'agreement' ? '协议配置' : '产品文件');
 const agreementContentTypeText = (type?: AgreementConfigItem['contentType']) => {
     if (!type) return '-';
     return { text: '文字', link: '链接', attachment: '附件' }[type];
 };
 const searchAgreements = () => {
-    Object.assign(agreementQuery, agreementFilters);
+    Object.assign(documentQueries[documentTab.value], documentFilters[documentTab.value]);
 };
 const resetAgreementFilters = () => {
-    Object.assign(agreementFilters, { keyword: '', configType: '', agreementType: '' });
-    Object.assign(agreementQuery, agreementFilters);
-};
-const selectAgreementConfigType = (type: AgreementConfigType) => {
-    agreementForm.configType = type;
-    if (type === 'productFile') {
-        agreementForm.agreementType = productAgreementTypes.value.some((item) => item.value === agreementForm.agreementType)
-            ? agreementForm.agreementType
-            : productAgreementTypes.value[0]?.value || '';
-        agreementForm.contentType ||= 'text';
-        agreementForm.sort ||= 1;
-        return;
-    }
-    agreementForm.agreementType = formalAgreementTypes.value.some((item) => item.value === agreementForm.agreementType)
-        ? agreementForm.agreementType
-        : formalAgreementTypes.value[0]?.value || '';
+    Object.assign(documentFilters[documentTab.value], createDocumentFilter());
+    searchAgreements();
 };
 const openAgreementDialog = async (item?: AgreementConfigItem) => {
-    if (loading.value || loadFailed.value || documentSaving.value) return;
+    if (loading.value || loadFailed.value || documentSaving.value || documentLoading.value) return;
     agreementUploadSequence += 1;
     agreementUploading.value = false;
-    const targetIndex = item ? form.agreements.indexOf(item) : -1;
-    editingAgreementIndex.value = targetIndex;
-    agreementDialogTitle.value = targetIndex >= 0 ? '编辑配置' : '新增配置';
-    Object.assign(agreementForm, createEmptyAgreement(), item ? { ...item } : {});
+    const configType = item?.configType ?? documentTab.value;
+    editingAgreementIndex.value = item ? form.agreements.indexOf(item) : -1;
+    Object.assign(agreementForm, createEmptyAgreement(configType), item);
     agreementDialogVisible.value = true;
     if (form.productId != null && item?.apiData?.docId != null) {
         documentLoading.value = true;
         try {
-            Object.assign(agreementForm, await getProductDocument(item.apiData.docId));
+            const detail = await getProductDocument(item.apiData.docId);
+            if (agreementDialogVisible.value) Object.assign(agreementForm, detail, { configType });
         } catch {
             agreementDialogVisible.value = false;
         } finally {
@@ -671,31 +628,23 @@ const hasEditorContent = (content = '') =>
 const saveAgreementConfig = async () => {
     if (loading.value || loadFailed.value || documentSaving.value || documentLoading.value || agreementUploading.value) return;
     if (!agreementForm.name.trim() || !agreementForm.agreementType) {
-        proxy?.$modal.msgWarning(agreementForm.configType === 'agreement' ? '请完整填写协议类型和协议标题' : '请完整填写协议名称和协议类型');
+        proxy?.$modal.msgWarning(isProductFileForm.value ? '请完整填写文件名称和文件类型' : '请完整填写协议类型和协议标题');
         return;
     }
-    if (
-        agreementForm.configType === 'agreement' &&
-        (!agreementForm.contentType || agreementForm.contentType === 'text') &&
-        !hasEditorContent(agreementForm.content)
-    ) {
-        proxy?.$modal.msgWarning('请填写协议内容');
+    const contentType = agreementForm.contentType || 'text';
+    if (contentType === 'text' && !hasEditorContent(agreementForm.content)) {
+        proxy?.$modal.msgWarning(isProductFileForm.value ? '请填写文件内容' : '请填写协议内容');
         return;
     }
-    if (agreementForm.configType === 'productFile') {
-        if (agreementForm.contentType === 'text' && !hasEditorContent(agreementForm.content)) {
-            proxy?.$modal.msgWarning('请填写文件内容');
-            return;
-        }
-        if (agreementForm.contentType === 'link' && !agreementForm.link?.trim()) {
-            proxy?.$modal.msgWarning('请输入链接地址');
-            return;
-        }
-        if (agreementForm.contentType === 'attachment' && !agreementForm.filePath) {
-            proxy?.$modal.msgWarning('请上传附件');
-            return;
-        }
+    if (contentType === 'link' && !agreementForm.link?.trim()) {
+        proxy?.$modal.msgWarning('请输入链接地址');
+        return;
     }
+    if (contentType === 'attachment' && !agreementForm.filePath) {
+        proxy?.$modal.msgWarning('请上传附件');
+        return;
+    }
+    const documentName = isProductFileForm.value ? '产品文件' : '协议';
     const item: AgreementConfigItem = JSON.parse(JSON.stringify({ ...agreementForm, updatedAt: formatCurrentTime() }));
     documentSaving.value = true;
     let submitted = false;
@@ -711,11 +660,11 @@ const saveAgreementConfig = async () => {
         } else if (editingAgreementIndex.value >= 0) form.agreements.splice(editingAgreementIndex.value, 1, item);
         else form.agreements.unshift({ ...item, id: Date.now() });
         agreementDialogVisible.value = false;
-        proxy?.$modal.msgSuccess(form.productId == null ? '已加入配置，请保存产品以提交' : '协议文件保存成功');
+        proxy?.$modal.msgSuccess(form.productId == null ? '已加入配置，请保存产品以提交' : `${documentName}保存成功`);
     } catch {
         if (submitted) {
             loadFailed.value = true;
-            proxy?.$modal.msgWarning('协议文件已保存，但列表刷新失败，请刷新后继续编辑');
+            proxy?.$modal.msgWarning(`${documentName}已保存，但列表刷新失败，请刷新后继续编辑`);
         }
     } finally {
         documentSaving.value = false;
@@ -914,7 +863,8 @@ const save = async (draft: boolean) => {
     }
     saving.value = true;
     const isNew = form.productId == null;
-    const section = draft || isNew ? 'all' : activeTab.value;
+    // 两个文档页签共用同一个保存接口，提交完整文档列表。
+    const section = draft || isNew ? 'all' : activeTab.value === 'productFile' ? 'agreement' : activeTab.value;
     let submitted = false;
     try {
         form.productId = await saveProductConfig(form, section);
@@ -955,9 +905,7 @@ const loadConfiguration = async () => {
     Object.assign(form, createProductConfig(), { productId: undefined, apiData: undefined, businessDeptId: undefined });
     productIndex.value = 0;
     planIndex.value = 0;
-    activeTab.value = tabNames.includes(String(route.query.tab) as ProductConfigSection)
-        ? (String(route.query.tab) as ProductConfigSection)
-        : 'basic';
+    activeTab.value = getInitialTab();
     loadFailed.value = false;
     agreementDialogVisible.value = false;
     agreementUploadSequence += 1;
@@ -1019,7 +967,7 @@ const loadConfiguration = async () => {
                 link: item.link || item.url || '',
                 fileName: item.fileName || '',
                 enabled: item.enabled ?? true,
-                sort: configType === 'productFile' ? (item.sort ?? index + 1) : undefined,
+                sort: item.sort ?? (configType === 'productFile' ? index + 1 : undefined),
                 updatedAt: item.updatedAt || ''
             };
         });
@@ -1114,6 +1062,7 @@ watch(
     padding-left: 20px;
     display: flex;
     align-items: flex-end;
+    overflow-x: auto;
     background: #fafafa;
     border-bottom: 1px solid #e8ebf0;
 }
@@ -1126,6 +1075,7 @@ watch(
     color: #606266;
     cursor: pointer;
     font-weight: 500;
+    white-space: nowrap;
 }
 .config-nav button.active {
     color: #28aef0;
@@ -1499,23 +1449,14 @@ watch(
     color: #a7adb4;
 }
 .agreement-heading {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
     margin-bottom: 18px;
 }
 .agreement-heading .section-title {
-    margin-bottom: 6px;
     font-size: 18px;
-}
-.agreement-heading p {
-    margin: 0;
-    color: #909399;
-    font-size: 13px;
 }
 .agreement-toolbar {
     display: grid;
-    grid-template-columns: minmax(220px, 1fr) 160px 170px auto auto;
+    grid-template-columns: minmax(0, 1fr) 170px auto auto;
     align-items: center;
     gap: 12px;
     margin-bottom: 18px;
@@ -1538,9 +1479,6 @@ watch(
     width: 100%;
     overflow-x: auto;
     border-radius: 8px;
-}
-.agreement-table-wrap :deep(.el-table) {
-    min-width: 1110px;
 }
 .agreement-table-wrap :deep(.el-table__header th) {
     height: 46px;
@@ -1567,63 +1505,6 @@ watch(
 }
 .agreement-dialog-body {
     min-width: 0;
-}
-.config-type-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    margin-bottom: 22px;
-}
-.config-type-card {
-    min-height: 126px;
-    padding: 16px;
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
-    gap: 6px 12px;
-    text-align: left;
-    border: 1px solid #dfe6ee;
-    border-radius: 9px;
-    background: #fff;
-    color: #303133;
-    cursor: pointer;
-    transition:
-        border-color 0.2s,
-        background-color 0.2s;
-}
-.config-type-card:hover,
-.config-type-card.active {
-    border-color: #32ade6;
-    background: #f2fbff;
-}
-.config-type-card.active {
-    box-shadow: inset 0 0 0 1px #32ade6;
-}
-.config-type-icon {
-    width: 40px;
-    height: 40px;
-    display: grid;
-    place-items: center;
-    grid-row: 1 / 3;
-    border-radius: 10px;
-    background: #e7f6fd;
-    color: #239dd5;
-    font-weight: 700;
-}
-.config-type-card span:nth-child(2) {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-.config-type-card small {
-    color: #788493;
-    line-height: 1.4;
-}
-.config-type-card i {
-    grid-column: 2;
-    color: #a0a8b2;
-    font-size: 12px;
-    font-style: normal;
 }
 .agreement-form-grid {
     display: grid;
@@ -1713,11 +1594,9 @@ watch(
         padding: 10px;
     }
     .config-nav {
-        overflow-x: auto;
         padding-left: 0;
     }
     .config-nav button {
-        white-space: nowrap;
         padding: 0 13px;
     }
     .config-body {
@@ -1772,7 +1651,6 @@ watch(
     .agreement-add-button {
         flex: 1;
     }
-    .config-type-grid,
     .agreement-form-grid {
         grid-template-columns: 1fr;
     }
