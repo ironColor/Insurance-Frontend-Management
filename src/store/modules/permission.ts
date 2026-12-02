@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import router, { constantRoutes, dynamicRoutes } from '@/router';
+import { getProductFormRoutes } from '@/router/productFormRoutes';
 import store from '@/store';
 import { getRouters } from '@/api/menu';
 import auth from '@/plugins/auth';
@@ -52,7 +53,8 @@ export const usePermissionStore = defineStore('permission', () => {
     const rdata = JSON.parse(JSON.stringify(data));
     const defaultData = JSON.parse(JSON.stringify(data));
     const sidebarRoutes = filterAsyncRouter(sdata);
-    const rewriteRoutes = filterAsyncRouter(rdata, undefined, true);
+    const formRoutes = getProductFormRoutes(rdata);
+    const rewriteRoutes = filterAsyncRouter(rdata, undefined, true).concat(formRoutes);
     const defaultRoutes = filterAsyncRouter(defaultData);
     const asyncRoutes = filterDynamicRoutes(dynamicRoutes);
     asyncRoutes.forEach((route) => {

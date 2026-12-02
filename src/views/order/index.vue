@@ -30,7 +30,9 @@
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <el-table v-loading="loading" :data="orders" row-key="orderId">
         <el-table-column prop="orderNo" label="订单编号" min-width="220" />
-        <el-table-column v-for="field in columns" :key="field.name" :label="field.label" min-width="160"><template #default="{ row }">{{ orderFieldValue(row, field.name) }}</template></el-table-column>
+        <el-table-column v-for="field in columns" :key="field.name" :label="field.groupLabel ? `${field.groupLabel} · ${field.label}` : field.label" min-width="160">
+          <template #default="{ row }">{{ orderFieldValue(row, field.name) }}</template>
+        </el-table-column>
         <el-table-column prop="businessDeptName" label="业务归属" min-width="130" />
         <el-table-column prop="productCode" label="产品编码" min-width="130" />
         <el-table-column prop="productName" label="产品名称" min-width="150" />

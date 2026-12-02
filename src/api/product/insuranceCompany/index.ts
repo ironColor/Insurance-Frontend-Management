@@ -48,7 +48,7 @@ export const listInsuranceCompany = async (query: InsuranceCompanyQuery): Promis
 };
 
 export const getInsuranceCompany = async (companyId: string | number): Promise<InsuranceCompanyVO> => {
-  const response = await request<InsuranceCompanyResponse>({ url: `/product/insCompany/${companyId}`, method: 'get' });
+  const response = await request<InsuranceCompanyResponse>({ url: `/product/insCompany/${encodeURIComponent(companyId)}`, method: 'get' });
   return toCompany(response.data);
 };
 

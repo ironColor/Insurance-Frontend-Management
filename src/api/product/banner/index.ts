@@ -47,8 +47,8 @@ export const listBanner = async (query: BannerQuery): Promise<BannerPageResult> 
   return { rows: (response.rows || []).map(toBanner), total: response.total || 0 };
 };
 
-export const getBanner = async (bannerId: number): Promise<BannerVO> => {
-  const response = await request<BannerResponse>({ url: `/product/banner/${bannerId}`, method: 'get' });
+export const getBanner = async (bannerId: string | number): Promise<BannerVO> => {
+  const response = await request<BannerResponse>({ url: `/product/banner/${encodeURIComponent(bannerId)}`, method: 'get' });
   return toBanner(response.data);
 };
 

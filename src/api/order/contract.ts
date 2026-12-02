@@ -25,7 +25,7 @@ const parse = (value: unknown): unknown => {
 const safeName = (name: unknown): name is string => typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]*$/.test(name) && !['__proto__', 'prototype', 'constructor'].includes(name);
 const own = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
 const sort = (value: unknown) => record(value) && Number.isFinite(Number(value.sort)) ? Number(value.sort) : 0;
-export interface OrderField { name: string; label: string }
+export interface OrderField { name: string; label: string; groupLabel?: string }
 const fields = (value: unknown): OrderField[] => {
   const parsed = parse(value);
   if (!Array.isArray(parsed)) return [];
@@ -34,13 +34,44 @@ const fields = (value: unknown): OrderField[] => {
       ? [{ name: field.fieldName, label: typeof field.fieldLabel === 'string' && field.fieldLabel ? field.fieldLabel : field.fieldName }]
       : []);
 };
-/** Union every row's historical snapshot; never guess a field from a Chinese label or numeric ID. */
-export const orderColumns = (rows: Pick<OrderVO, 'fieldData'>[], blocks: unknown = []): OrderField[] => {
-  const candidates = rows.length ? rows.flatMap((row) => fields(row.fieldData)) :
-    (Array.isArray(blocks) ? [...blocks].sort((a, b) => sort(a) - sort(b)).flatMap((block) =>
-      record(block) && String(block.visible ?? '1') !== '0' ? fields(block.fieldConfigList) : []) : []);
-  const seen = new Set<string>();
-  return candidates.filter((field) => !seen.has(field.name) && !!seen.add(field.name));
+const sortedBlocks = (value: unknown) => Array.isArray(value) ? value.filter(record).sort((a, b) => sort(a) - sort(b)) : [];
+const orderBlocks = (orderData: unknown) => {
+  const data = parse(orderData);
+  return record(data) ? sortedBlocks(data.blockConfigList) : [];
+};
+const blockName = (block: Record<string, unknown>) => typeof block.blockName === 'string' ? block.blockName.trim() : '';
+
+/** 列按历史字段标识合并，分组名称取自对应订单的投保区块。 */
+export const orderColumns = (rows: Pick<OrderVO, 'fieldData' | 'orderData'>[], blocks: unknown = []): OrderField[] => {
+  const columns = new Map<string, { field: OrderField; groups: Set<string> }>();
+  const include = (field: OrderField, group = '') => {
+    const column = columns.get(field.name) ?? { field, groups: new Set<string>() };
+    if (group) column.groups.add(group);
+    columns.set(field.name, column);
+  };
+
+  if (rows.length) {
+    for (const row of rows) {
+      const rowFields = fields(row.fieldData);
+      const names = new Set(rowFields.map((field) => field.name));
+      for (const field of rowFields) include(field);
+      for (const block of orderBlocks(row.orderData)) {
+        const group = blockName(block);
+        if (!group || !record(block.fieldConfig)) continue;
+        for (const name of Object.keys(block.fieldConfig)) {
+          if (names.has(name)) columns.get(name)?.groups.add(group);
+        }
+      }
+    }
+  } else {
+    for (const block of sortedBlocks(blocks)) {
+      if (String(block.visible ?? '1') === '0') continue;
+      for (const field of fields(block.fieldConfigList)) include(field, blockName(block));
+    }
+  }
+
+  return Array.from(columns.values(), ({ field, groups }) =>
+    groups.size ? { ...field, groupLabel: [...groups].join(' / ') } : field);
 };
 export const displayValue = (value: unknown): string => {
   if (value == null || value === '') return '—';
@@ -49,16 +80,14 @@ export const displayValue = (value: unknown): string => {
   return '—';
 };
 export const orderSections = (row: Pick<OrderVO, 'fieldData' | 'orderData'>, listFields: readonly OrderField[] = []) => {
-  const data = parse(row.orderData);
   const labels = new Map(fields(row.fieldData).map((field) => [field.name, field.label]));
   // Reuse displayed list labels; detail metadata fills gaps, never replaces a known list label.
   for (const field of listFields) {
     const label = field.label?.trim();
     if (safeName(field.name) && label && label !== field.name) labels.set(field.name, label);
   }
-  if (!record(data) || !Array.isArray(data.blockConfigList)) return [];
-  return [...data.blockConfigList].sort((a, b) => sort(a) - sort(b)).flatMap((block) => {
-    if (!record(block) || !record(block.fieldConfig)) return [];
+  return orderBlocks(row.orderData).flatMap((block) => {
+    if (!record(block.fieldConfig)) return [];
     return [{ name: typeof block.blockName === 'string' ? block.blockName : '投保信息', fields: Object.entries(block.fieldConfig)
       .filter(([key]) => safeName(key))
       .map(([name, value]) => ({ name, label: labels.get(name) || name, value: displayValue(value) })) }];
