@@ -84,7 +84,7 @@ export const constantRoutes: RouteRecordRaw[] = [
         path: ':id?',
         component: () => import('@/views/product/productManagement/config.vue'),
         name: 'ProductConfig',
-        meta: { title: '产品配置', activeMenu: '/product/product' }
+        meta: { title: '产品配置', activeMenu: '/product/product', noCache: true }
       }
     ]
   },

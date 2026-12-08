@@ -37,6 +37,9 @@ export const useTagsViewStore = defineStore('tagsView', () => {
     });
   };
   const addVisitedView = (view: RouteLocationNormalized): void => {
+    if (view.name === 'ProductConfig') {
+      visitedViews.value = visitedViews.value.filter((item) => item.name !== 'ProductConfig');
+    }
     if (visitedViews.value.some((v: RouteLocationNormalized) => v.path === view.path)) return;
     visitedViews.value.push(
       Object.assign({}, view, {

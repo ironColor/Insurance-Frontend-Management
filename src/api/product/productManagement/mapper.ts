@@ -1,7 +1,7 @@
 import type { ApiDoc, ApiProduct } from './apiTypes';
 import type { AgreementConfigItem, ProductConfig, ProductVO } from './types';
 
-const sorted = <T extends { sort?: number }>(items: T[] = []) => [...items].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+const sorted = <T extends { sort?: number }>(items?: T[] | null) => [...(items ?? [])].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
 const enabled = (value?: string) => value !== '0';
 const flag = (value: boolean) => (value ? '1' : '0');
 

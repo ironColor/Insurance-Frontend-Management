@@ -46,8 +46,10 @@ import '@vueup/vue-quill/dist/vue-quill.snow.css';
 import { QuillEditor, Quill } from '@vueup/vue-quill';
 import { propTypes } from '@/utils/propTypes';
 import { globalHeaders } from '@/utils/request';
+import { cleanTable, registerTablePaste } from './table';
 
 const QuillRuntime = Quill as any;
+registerTablePaste(QuillRuntime);
 if (!QuillRuntime.imports['formats/uploadedVideo']) {
   const BlockEmbed = QuillRuntime.import('blots/block/embed');
   class UploadedVideoBlot extends BlockEmbed {
@@ -81,6 +83,8 @@ const props = defineProps({
   readOnly: propTypes.bool.def(false),
   /* 内容较少时自动收缩，较多时随内容增高 */
   autoHeight: propTypes.bool.def(false),
+  /* 保留从 Word、Excel 或网页粘贴的表格结构 */
+  tablePaste: propTypes.bool.def(false),
   /* 上传文件大小限制(MB) */
   fileSize: propTypes.number.def(5),
   /* 类型（base64格式、url格式） */
@@ -122,6 +126,13 @@ const options = ref<any>({
   bounds: document.body,
   debug: 'warn',
   modules: {
+    ...(props.tablePaste
+      ? {
+          clipboard: {
+            matchers: [['TABLE', (node: Element) => new (QuillRuntime.import('delta'))().insert({ pastedTable: cleanTable(node) })]]
+          }
+        }
+      : {}),
     // 工具栏配置
     toolbar: {
       container: [
@@ -266,6 +277,21 @@ const handleUploadError = (err: any) => {
 }
 .quill-img {
   display: none;
+}
+.ql-editor .ql-pasted-table {
+  overflow-x: auto;
+  margin: 12px 0;
+}
+.ql-pasted-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ql-pasted-table td,
+.ql-pasted-table th {
+  border: 1px solid #c0c4cc;
+  padding: 8px;
+  min-width: 60px;
+  white-space: normal;
 }
 .ql-snow .ql-tooltip[data-mode='link']::before {
   content: '请输入链接地址:';

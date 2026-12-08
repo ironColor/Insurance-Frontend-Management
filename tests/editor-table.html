@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>方案详情表格回归检查</title>
+  </head>
+  <body>
+    <button id="run">验证表格粘贴与回读</button>
+    <pre id="result"></pre>
+    <div id="editor"></div>
+    <script type="module">
+      import { Quill } from '@vueup/vue-quill';
+      import { cleanTable, registerTablePaste } from '/src/components/Editor/table.ts';
+      registerTablePaste(Quill);
+      const Delta = Quill.import('delta');
+      const editor = new Quill('#editor', {
+        modules: { clipboard: { matchers: [['TABLE', (node) => new Delta().insert({ pastedTable: cleanTable(node) })]] } }
+      });
+      document.querySelector('#run').onclick = () => {
+        try {
+          editor.clipboard.dangerouslyPasteHTML(
+            '<table><tr><th>项目</th><th>保额</th></tr><tr><td rowspan="2">保障</td><td>100元</td></tr><tr><td>200元</td></tr></table>'
+          );
+          const html = editor.root.innerHTML;
+          const table = editor.root.querySelector('table');
+          if (!table || table.rows.length !== 3 || table.querySelector('[rowspan="2"]') === null) throw new Error('表格或合并单元格未保留');
+          editor.clipboard.dangerouslyPasteHTML(html);
+          if (editor.root.querySelectorAll('td').length !== 3) throw new Error('重新载入时表格丢失');
+          const dirty = document.createElement('table');
+          dirty.innerHTML = '<tr><td onclick="alert(1)">安全内容<script>alert(1)<\/script></td></tr>';
+          const safe = cleanTable(dirty);
+          if (safe.includes('onclick') || safe.includes('<script')) throw new Error('未移除不安全内容');
+          document.querySelector('#result').textContent = 'PASS: 表格结构、合并单元格、HTML回读和内容清理';
+        } catch (e) {
+          document.querySelector('#result').textContent = 'FAIL: ' + e.message;
+        }
+      };
+    </script>
+  </body>
+</html>

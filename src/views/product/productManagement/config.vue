@@ -41,21 +41,24 @@
                                 ><el-input v-model="form.code" :disabled="hasOrders" placeholder="请输入产品编码"
                             /></el-form-item>
                             <el-form-item label="业务归属" required
-                                ><el-select
+                                ><el-tree-select
                                     v-model="form.businessDeptId"
+                                    :data="departmentTree"
+                                    :props="{ label: 'deptName', children: 'children' }"
+                                    node-key="deptId"
+                                    check-strictly
                                     :disabled="hasOrders"
                                     placeholder="请选择业务归属"
                                     filterable
                                     @change="changeBusinessDepartment"
-                                    ><el-option v-for="x in units" :key="x.deptId" :label="x.deptName" :value="x.deptId" /></el-select
-                            ></el-form-item>
+                                /></el-form-item>
                         </el-form>
                     </div>
 
                     <div class="block-title"><b>页面展示配置</b><span>方案详情页顶部</span></div>
                     <el-form label-position="top"
                         ><el-form-item label="顶部横幅副标题"
-                            ><el-input v-model="form.subtitle" type="textarea" :rows="2" placeholder="请输入顶部横幅副标题" /></el-form-item
+                            ><Editor v-model="form.subtitle" :height="160" :min-height="160" /></el-form-item
                     ></el-form>
                 </section>
 
@@ -128,7 +131,16 @@
                         <template v-if="currentPlan">
                             <div class="scheme-card">
                                 <label>方案名称</label><el-input v-model="currentPlan.name" :disabled="hasOrders" placeholder="请输入方案名称" />
-                                <label>保费</label><el-input-number v-model="currentPlan.premium" :disabled="hasOrders" :min="0" :controls="false" />
+                                <label for="plan-premium">保费</label>
+                                <el-input
+                                    id="plan-premium"
+                                    v-model="planPremiumInput"
+                                    class="premium-input"
+                                    inputmode="decimal"
+                                    input-style="text-align: center"
+                                    :disabled="hasOrders"
+                                    @blur="resetPremiumDraft"
+                                />
                                 <span class="unit">元/年</span>
                             </div>
 
@@ -153,7 +165,7 @@
                                 >
                             </el-table>
                             <div class="block-title detail-title"><b>方案详情</b><span>支持富文本、图片和视频</span></div>
-                            <Editor v-model="currentPlan.description" :height="220" :min-height="220" video-upload :video-file-size="100" />
+                            <Editor v-model="currentPlan.description" :height="220" :min-height="220" video-upload table-paste :video-file-size="100" />
                         </template>
                         <el-empty v-else :image-size="72" :description="hasOrders ? '暂无方案' : '暂无方案，请点击添加方案'" />
                     </template>
@@ -511,6 +523,7 @@ const tabs: { name: ProductConfigTab; label: string }[] = [
     { name: 'agreement', label: '协议配置' }
 ];
 const units = ref<DeptVO[]>([]);
+const departmentTree = computed(() => proxy?.handleTree<DeptVO>(units.value.map((dept) => ({ ...dept })), 'deptId') || []);
 const dictionaries = reactive<ProductDictionaries>({ fieldTypes: [], formatRules: [], businessRules: [], agreementTypes: [] });
 const agreementTypeLabel = (value: string) => dictionaries.agreementTypes.find((item) => item.value === value)?.label || value;
 const createEmptyAgreement = (configType: AgreementConfigType): AgreementConfigItem => ({
@@ -567,6 +580,23 @@ const changeCompany = () => {
 const hasOrders = computed(() => form.hasOrders && !isCopy.value);
 const currentProduct = computed(() => form.products[productIndex.value]);
 const currentPlan = computed(() => currentProduct.value?.plans[planIndex.value]);
+const premiumDraft = ref<string>();
+const resetPremiumDraft = () => {
+    premiumDraft.value = undefined;
+};
+const planPremiumInput = computed({
+    get: () => premiumDraft.value ?? String(currentPlan.value?.premium ?? 0),
+    set: (value: string) => {
+        const plan = currentPlan.value;
+        if (!plan || !/^\d*\.?\d*$/.test(value)) return;
+        const premium = Number(value) || 0;
+        if (premium > Number.MAX_SAFE_INTEGER) return;
+        // 保留输入中的小数点，提交时仍使用数值。
+        premiumDraft.value = value;
+        plan.premium = premium;
+    }
+});
+watch(currentPlan, resetPremiumDraft);
 const forceReadRuleSummary = computed(() => {
     const rules: string[] = [];
     if (form.forceReadRule.requireScroll) rules.push('滑到底部');
@@ -895,7 +925,6 @@ const save = async (draft: boolean) => {
     }
 };
 
-const configurationPath = route.path;
 let lastConfigurationSource: string | undefined;
 let configurationLoadSequence = 0;
 const loadConfiguration = async () => {
@@ -1018,7 +1047,7 @@ onMounted(loadConfiguration);
 watch(
     () => [route.path, route.query.copy],
     () => {
-        if (route.path !== configurationPath) return;
+        if (route.name !== 'ProductConfig') return;
         const source = route.query.copy ? String(route.query.copy) : route.params.id ? String(route.params.id) : '';
         if (source !== lastConfigurationSource) loadConfiguration();
     }
@@ -1216,7 +1245,7 @@ watch(
 .scheme-card .el-input {
     width: 180px;
 }
-.scheme-card .el-input-number {
+.scheme-card .premium-input {
     width: 140px;
 }
 .unit {
