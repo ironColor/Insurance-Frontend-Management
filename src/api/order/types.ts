@@ -32,6 +32,8 @@ export interface OrderQuery {
   pageNum: number;
   pageSize: number;
   orderNo?: string;
+  /** 姓名查询关键字，由后端匹配订单投保信息。 */
+  orderData?: string;
   payStatus?: string;
   beginCreateTime?: string;
   endCreateTime?: string;

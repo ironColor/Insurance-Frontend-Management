@@ -6,12 +6,6 @@
                     <div class="config-title">产品配置 <el-tag v-if="isCopy" type="warning" effect="plain">复制新增</el-tag></div>
                     <div class="config-subtitle">配置共用基本信息、各产品方案及前端展示内容</div>
                 </div>
-                <el-button
-                    :loading="saving"
-                    :disabled="loading || loadFailed || mediaUploading || agreementUploading || documentSaving"
-                    @click="save(true)"
-                    >临时保存</el-button
-                >
             </header>
 
             <nav class="config-nav">
@@ -469,6 +463,12 @@
             <footer class="config-footer">
                 <el-button @click="router.push('/product/product')">取消</el-button>
                 <el-button
+                    :loading="saving"
+                    :disabled="loading || loadFailed || mediaUploading || agreementUploading || documentSaving"
+                    @click="save(true)"
+                    >临时保存</el-button
+                >
+                <el-button
                     type="primary"
                     :loading="saving"
                     :disabled="loading || loadFailed || mediaUploading || agreementUploading || documentSaving"
@@ -497,6 +497,7 @@ import {
     saveProductDocument
 } from '@/api/product/productManagement';
 import { createProductConfig, toProductRequest } from '@/api/product/productManagement/mapper';
+import { findInvalidProtectionAmount } from '@/api/product/productManagement/validation';
 import { uploadProductFile } from '@/api/product/uploadImage';
 import type { DeptVO } from '@/api/system/dept/types';
 import type {
@@ -875,6 +876,18 @@ const validateIntroConfig = () => {
 };
 const save = async (draft: boolean) => {
     if (saving.value || loading.value || loadFailed.value || mediaUploading.value || agreementUploading.value || documentSaving.value) return;
+    const isNew = form.productId == null;
+    // 完整保存及方案保存都校验，避免临时保存或已有订单时绕过金额检查。
+    if (draft || isNew || activeTab.value === 'plan') {
+        const invalidAmount = findInvalidProtectionAmount(form.products);
+        if (invalidAmount) {
+            activeTab.value = 'plan';
+            selectProduct(invalidAmount.productIndex);
+            planIndex.value = invalidAmount.planIndex;
+            proxy?.$modal.msgWarning(invalidAmount.message);
+            return;
+        }
+    }
     const message =
         validateBasicConfig() ||
         (draft || hasOrders.value
@@ -892,7 +905,6 @@ const save = async (draft: boolean) => {
         return;
     }
     saving.value = true;
-    const isNew = form.productId == null;
     // 两个文档页签共用同一个保存接口，提交完整文档列表。
     const section = draft || isNew ? 'all' : activeTab.value === 'productFile' ? 'agreement' : activeTab.value;
     let submitted = false;

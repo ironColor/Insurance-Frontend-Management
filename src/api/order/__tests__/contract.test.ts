@@ -16,6 +16,25 @@ const zip = (names: string[], type = 'application/octet-stream') => {
   return new Blob([local, ...entries, end], { type });
 };
 beforeEach(() => mock.mockReset());
+describe('订单姓名查询', () => {
+  it('列表和导出通过 orderData 传递姓名，统计仍仅使用产品 ID', async () => {
+    const query = { productId: id, pageNum: 2, pageSize: 10, orderData: '  模拟学生  ' };
+    mock.mockResolvedValueOnce({ rows: [row], total: 1 } as any);
+    await listOrders(query);
+    expect(mock.mock.calls[0][0].params).toMatchObject({ orderData: '模拟学生', pageNum: 2, pageSize: 10 });
+    mock.mockResolvedValueOnce(zip(['orders.xlsx']) as any);
+    await exportOrders(query);
+    expect(mock.mock.calls[1][0].params).toMatchObject({ orderData: '模拟学生' });
+    expect(mock.mock.calls[1][0].params).not.toHaveProperty('pageNum');
+    mock.mockResolvedValueOnce({ data: {} } as any);
+    await getOrderStatistics(id);
+    expect(mock.mock.calls[2][0].params).toEqual({ productId: id });
+  });
+
+  it.each(['', '   ', undefined])('未填写姓名时不传有效筛选值：%s', (orderData) => {
+    expect(orderFilters({ productId: id, pageNum: 1, pageSize: 10, orderData }).orderData).toBeUndefined();
+  });
+});
 describe('order contract', () => {
   it('maps actual fieldName, not label/id, and unions historical fields', () => {
     const old = { ...row, fieldData: JSON.stringify([{ fieldName: 'oldName', fieldLabel: '旧姓名' }]), orderData: JSON.stringify({ blockConfigList: [{ fieldConfig: { oldName: '旧模拟学生' } }] }) };
@@ -24,6 +43,27 @@ describe('order contract', () => {
     expect(orderFieldValue(old, 'studentName')).toBe('—');
     expect(orderFieldValue(old, 'oldName')).toBe('旧模拟学生');
     expect(orderSections(row)[0].fields[0].label).toBe('学生姓名');
+  });
+  it('retains historical group names for fields with the same display label', () => {
+    const fields = [
+      { fieldName: 'parentName', fieldLabel: '姓名', sort: 1 },
+      { fieldName: 'studentName', fieldLabel: '姓名', sort: 1 },
+      { fieldName: 'parentId', fieldLabel: '身份证号', sort: 2 },
+      { fieldName: 'studentId', fieldLabel: '身份证号', sort: 2 }
+    ];
+    const fieldData = JSON.stringify(fields);
+    const snapshot = { fieldData, orderData: JSON.stringify({ blockConfigList: [
+      { blockName: '家长信息', fieldConfig: { parentName: '模拟家长', parentId: '' } },
+      { blockName: '学生信息', fieldConfig: { studentName: '模拟学生', studentId: '' } }
+    ] }) };
+    expect(orderColumns([{ fieldData }, snapshot])).toEqual([
+      { name: 'parentName', label: '姓名', groupLabel: '家长信息' },
+      { name: 'studentName', label: '姓名', groupLabel: '学生信息' },
+      { name: 'parentId', label: '身份证号', groupLabel: '家长信息' },
+      { name: 'studentId', label: '身份证号', groupLabel: '学生信息' }
+    ]);
+    expect(orderFieldValue(snapshot, 'parentName')).toBe('模拟家长');
+    expect(orderFieldValue(snapshot, 'studentName')).toBe('模拟学生');
   });
   it('reuses list labels when detail fieldData is missing or malformed', () => {
     const columns = orderColumns([row]);
@@ -48,7 +88,7 @@ describe('order contract', () => {
       { name: 'grade', label: '年级', value: '高一' }
     ]);
     expect(orderSections(detail)[0].fields[0].label).toBe('详情姓名');
-    expect(columns).toEqual([{ name: 'studentName', label: '学生姓名' }, { name: 'listOnly', label: '其他字段' }]);
+    expect(columns).toEqual([{ name: 'studentName', label: '学生姓名', groupLabel: '被保险人' }, { name: 'listOnly', label: '其他字段' }]);
   });
   it('does not overwrite detail labels with empty or raw-name list fallbacks', () => {
     for (const label of ['', '   ', 'studentName']) {
@@ -77,8 +117,10 @@ describe('order contract', () => {
     expect(statusText('2', refundStatusDefaults)).toBe('未知（2）');
   });
   it('empty orders fetch raw product blockConfigList, populated orders do not', async () => {
-    mock.mockResolvedValueOnce({ rows: [], total: 0 } as any).mockResolvedValueOnce({ data: { blockConfigList: [{ fieldConfigList: JSON.parse(fieldData) }] } } as any);
-    expect((await listOrders({ productId: id, pageNum: 1, pageSize: 10 })).columns[0].name).toBe('studentName');
+    mock.mockResolvedValueOnce({ rows: [], total: 0 } as any).mockResolvedValueOnce({ data: { blockConfigList: [{ blockName: '被保险人', fieldConfigList: JSON.parse(fieldData) }] } } as any);
+    expect((await listOrders({ productId: id, pageNum: 1, pageSize: 10 })).columns).toEqual([
+      { name: 'studentName', label: '学生姓名', groupLabel: '被保险人' }
+    ]);
     expect(mock.mock.calls[1][0].url).toBe(`/product/product/${id}`);
     mock.mockReset(); mock.mockResolvedValueOnce({ rows: [row], total: 1 } as any);
     expect((await listOrders({ productId: id, pageNum: 1, pageSize: 10 })).columns).toHaveLength(1);

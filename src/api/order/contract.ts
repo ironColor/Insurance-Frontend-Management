@@ -9,6 +9,7 @@ export const requireProductId = (value: string | number): string => {
 export const orderFilters = (query: OrderQuery) => ({
   productId: requireProductId(query.productId),
   orderNo: query.orderNo?.trim() || undefined,
+  orderData: query.orderData?.trim() || undefined,
   payStatus: query.payStatus || undefined,
   // Backend accepts inclusive boundaries in local YYYY-MM-DD HH:mm:ss format.
   beginCreateTime: query.beginCreateTime || undefined,

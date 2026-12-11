@@ -13,6 +13,7 @@
       </section>
       <el-form class="order-filters" inline label-width="80px" @submit.prevent="search">
         <el-form-item label="订单编号"><el-input v-model="query.orderNo" clearable placeholder="订单编号" /></el-form-item>
+        <el-form-item label="姓名"><el-input v-model="query.orderData" clearable placeholder="请输入姓名" /></el-form-item>
         <el-form-item label="支付状态">
           <el-select v-model="query.payStatus" clearable placeholder="全部" style="width: 160px">
             <el-option v-for="item in dictionaries.payStatus" :key="item.value" :label="item.label" :value="item.value" />
@@ -88,7 +89,7 @@ import type { OrderQuery, OrderStatistics, OrderVO } from '@/api/order/types';
 const route = useRoute();
 const router = useRouter();
 const productId = computed(() => typeof route.query.productId === 'string' && /^[1-9]\d*$/.test(route.query.productId) ? route.query.productId : '');
-const query = reactive<OrderQuery>({ productId: '', pageNum: 1, pageSize: 10, orderNo: '', payStatus: '' });
+const query = reactive<OrderQuery>({ productId: '', pageNum: 1, pageSize: 10, orderNo: '', orderData: '', payStatus: '' });
 const dateRange = ref<string[]>([]);
 const orders = ref<OrderVO[]>([]);
 const total = ref(0);
@@ -140,7 +141,7 @@ const load = async () => {
   loading.value = false;
 };
 const search = () => { query.pageNum = 1; void load(); };
-const reset = () => { query.orderNo = ''; query.payStatus = ''; dateRange.value = []; search(); };
+const reset = () => { query.orderNo = ''; query.orderData = ''; query.payStatus = ''; dateRange.value = []; search(); };
 const showDetail = async (row: OrderVO) => {
   const current = ++detailSequence;
   // Keep this opening's labels stable even if the background list is refreshed or paginated.
