@@ -61,6 +61,7 @@ export const toProductRow = (item: ApiProduct & { createTime?: string }): Produc
   productCode: item.productCode || '',
   productName: item.productName || '',
   businessUnit: item.businessDeptName || '',
+  createByName: item.createByName ?? '',
   createTime: item.createTime || '',
   premium: item.payAmount == null ? undefined : Number(item.payAmount),
   orderCount: item.orderNum,
@@ -175,9 +176,19 @@ export const toProductRequest = (config: ProductConfig): ApiProduct => {
   const source = config.apiData || {};
   const identity = <T extends object>(data: T | undefined, ...keys: string[]): T => {
     const result = { ...data } as T;
-    ['createDept', 'createBy', 'createTime', 'updateBy', 'updateTime', 'tenantId', 'params', 'isEdit', 'payAmount', 'orderNum'].forEach(
-      (key) => delete result[key]
-    );
+    [
+      'createDept',
+      'createBy',
+      'createByName',
+      'createTime',
+      'updateBy',
+      'updateTime',
+      'tenantId',
+      'params',
+      'isEdit',
+      'payAmount',
+      'orderNum'
+    ].forEach((key) => delete result[key]);
     if (isNew) keys.forEach((key) => delete result[key]);
     return result;
   };

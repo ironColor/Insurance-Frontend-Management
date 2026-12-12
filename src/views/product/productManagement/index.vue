@@ -27,6 +27,7 @@
         <el-table-column prop="productCode" label="产品编码" min-width="170" show-overflow-tooltip />
         <el-table-column prop="productName" label="产品名称" min-width="290" show-overflow-tooltip />
         <el-table-column prop="businessUnit" label="业务归属" width="150" />
+        <el-table-column prop="createByName" label="创建人" width="120" show-overflow-tooltip />
         <el-table-column prop="createTime" label="创建时间" width="170" />
         <el-table-column label="保费统计" width="110" align="right"
           ><template #default="s"

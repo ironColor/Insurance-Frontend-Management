@@ -1,6 +1,8 @@
-import { RouteLocationNormalized } from 'vue-router';
+import type { RouteLocationNormalized } from 'vue-router';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
+
+export const getVisitedViewKey = (view: RouteLocationNormalized): string => (view.name === 'ProductConfig' ? view.name : view.path);
 
 export const useTagsViewStore = defineStore('tagsView', () => {
   const visitedViews = ref<RouteLocationNormalized[]>([]);
@@ -37,15 +39,14 @@ export const useTagsViewStore = defineStore('tagsView', () => {
     });
   };
   const addVisitedView = (view: RouteLocationNormalized): void => {
-    if (view.name === 'ProductConfig') {
-      visitedViews.value = visitedViews.value.filter((item) => item.name !== 'ProductConfig');
+    const key = getVisitedViewKey(view);
+    const existingView = visitedViews.value.find((item) => getVisitedViewKey(item) === key);
+    const title = view.meta?.title || 'no-name';
+    if (existingView) {
+      if (view.name === 'ProductConfig') Object.assign(existingView, view, { title });
+      return;
     }
-    if (visitedViews.value.some((v: RouteLocationNormalized) => v.path === view.path)) return;
-    visitedViews.value.push(
-      Object.assign({}, view, {
-        title: view.meta?.title || 'no-name'
-      })
-    );
+    visitedViews.value.push(Object.assign({}, view, { title }));
   };
   const delView = (
     view: RouteLocationNormalized

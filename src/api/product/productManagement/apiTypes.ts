@@ -26,6 +26,7 @@ export interface ApiProduct {
   forceDocList?: ApiDoc[];
   docList?: ApiDoc[];
   isEdit?: string;
+  createByName?: string | null;
   payAmount?: string | number;
   orderNum?: number;
 }

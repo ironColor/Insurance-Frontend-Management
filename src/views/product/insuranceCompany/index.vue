@@ -223,11 +223,10 @@ onActivated(() => {
 
 .company-logo {
   display: block;
-  width: 38px;
+  width: 72px;
   height: 38px;
   margin: 0 auto;
-  border-radius: 8px;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .company-link {

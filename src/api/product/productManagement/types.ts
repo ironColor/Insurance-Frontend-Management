@@ -21,6 +21,7 @@ export interface ProductVO {
   productCode: string;
   productName: string;
   businessUnit: string;
+  createByName: string;
   createTime: string;
   premium?: number;
   orderCount?: number;

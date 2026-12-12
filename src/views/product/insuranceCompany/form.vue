@@ -27,7 +27,7 @@
             <el-upload accept=".jpg,.jpeg,.png" :auto-upload="false" :show-file-list="false" :on-change="handleLogoChange">
               <el-button :loading="uploading">上传 Logo</el-button>
             </el-upload>
-            <div class="upload-tip">支持 JPG / PNG，建议 1:1 图片</div>
+            <div class="upload-tip">支持 JPG / PNG，最大 2 MB</div>
             <div v-if="logoError" class="upload-error">{{ logoError }}</div>
           </div>
         </div>
@@ -182,9 +182,11 @@ onBeforeUnmount(() => {
 
 .logo-preview {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  padding: 4px;
+  object-fit: contain;
 }
 
 .logo-placeholder {

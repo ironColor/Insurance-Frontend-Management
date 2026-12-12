@@ -66,11 +66,15 @@
           <el-descriptions :column="1" border>
             <el-descriptions-item v-for="item in paymentFields" :key="item.key" :label="item.label">{{ safeRecordValue(selected.pay, item.key) }}</el-descriptions-item>
           </el-descriptions>
-          <h3>退款记录</h3>
-          <el-descriptions v-for="(refund, index) in selected.refundList || []" :key="index" :column="1" border>
-            <el-descriptions-item v-for="item in refundFields" :key="item.key" :label="item.label">{{ safeRecordValue(refund, item.key) }}</el-descriptions-item>
-            <el-descriptions-item label="退款状态">{{ statusText(refund.refundStatus, refundStatuses) }}</el-descriptions-item>
-          </el-descriptions>
+          <template v-if="selected.refundList?.length && (selected.orderStatus === 'REFUNDING' || selected.orderStatus === 'REFUNDED')">
+            <h3>退款记录</h3>
+            <el-descriptions v-for="(refund, index) in selected.refundList" :key="index" :column="1" border>
+              <el-descriptions-item v-for="item in refundFields" :key="item.key" :label="item.label">
+                {{ safeRecordValue(refund, item.key) }}
+              </el-descriptions-item>
+              <el-descriptions-item label="退款状态">{{ statusText(refund.refundStatus, refundStatuses) }}</el-descriptions-item>
+            </el-descriptions>
+          </template>
         </template>
       </div>
     </el-drawer>
