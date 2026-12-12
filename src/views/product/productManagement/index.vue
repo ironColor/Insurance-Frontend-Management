@@ -20,7 +20,9 @@
             ><el-option v-for="x in units" :key="x.deptId" :label="x.deptName" :value="x.deptId" /></el-select
         ></el-form-item>
         <el-form-item><el-button type="primary" @click="search">查询</el-button></el-form-item>
-        <el-form-item class="add-action"><el-button type="primary" @click="router.push('/product/config')">新增</el-button></el-form-item>
+        <el-form-item class="add-action">
+          <el-button type="primary" @click="router.push({ name: 'ProductConfig', params: { id: '' } })">新增</el-button>
+        </el-form-item>
       </el-form>
       <el-table v-loading="loading" :data="list" class="product-table">
         <el-table-column type="index" label="序号" width="64" align="center" />
@@ -43,7 +45,7 @@
         >
         <el-table-column label="操作" width="285" fixed="right" align="center"
           ><template #default="s"
-            ><el-button link type="primary" @click="router.push(`/product/config/${s.row.productId}`)">编辑</el-button
+            ><el-button link type="primary" @click="router.push({ name: 'ProductConfig', params: { id: String(s.row.productId) } })">编辑</el-button
             ><el-button link type="primary" @click="duplicate(s.row)">复制</el-button
             ><el-button link type="primary" @click="showQr(s.row)">二维码</el-button
             ><el-button link type="warning" @click="showOrders(s.row, 'all')">订单</el-button
@@ -106,7 +108,7 @@ const toggle = async (row: ProductVO) => {
   proxy?.$modal.msgSuccess(`已${row.status === '0' ? '禁用' : '启用'}`);
   load();
 };
-const duplicate = (row: ProductVO) => router.push({ path: '/product/config', query: { copy: String(row.productId) } });
+const duplicate = (row: ProductVO) => router.push({ name: 'ProductConfig', params: { id: '' }, query: { copy: String(row.productId) } });
 const clearQr = () => {
   qrSequence += 1;
   if (qrUrl.value) URL.revokeObjectURL(qrUrl.value);

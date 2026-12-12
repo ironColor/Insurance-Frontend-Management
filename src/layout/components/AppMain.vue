@@ -3,7 +3,7 @@
     <router-view v-slot="{ Component, route }">
       <transition :enter-active-class="animate" mode="out-in">
         <keep-alive :include="tagsViewStore.cachedViews">
-          <component :is="Component" v-if="!route.meta.link" :key="route.path" />
+          <component :is="Component" v-if="!route.meta.link" :key="route.name === 'ProductConfig' ? route.fullPath : route.path" />
         </keep-alive>
       </transition>
     </router-view>

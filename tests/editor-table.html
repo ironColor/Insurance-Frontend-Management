@@ -8,8 +8,11 @@
     <button id="run">验证表格粘贴与回读</button>
     <pre id="result"></pre>
     <div id="editor"></div>
+    <div id="editable-table"></div>
     <script type="module">
       import { Quill } from '@vueup/vue-quill';
+      import { createApp, h, ref } from 'vue';
+      import Editor from '/src/components/Editor/index.vue';
       import { cleanTable, registerTablePaste } from '/src/components/Editor/table.ts';
       registerTablePaste(Quill);
       const Delta = Quill.import('delta');
@@ -35,6 +38,25 @@
           document.querySelector('#result').textContent = 'FAIL: ' + e.message;
         }
       };
+
+      createApp({
+        setup() {
+          const content = ref(
+            '<p>表格前的正文</p><div class="ql-pasted-table" contenteditable="false"><table><tbody>' +
+              '<tr><th colspan="2">项目</th><th>保额</th></tr><tr><td rowspan="2">保障</td><td>甲</td><td>100元</td></tr>' +
+              '<tr><td>乙</td><td>200元</td></tr></tbody></table></div><p>表格后的正文</p>'
+          );
+          return () => [
+            h(Editor, {
+              modelValue: content.value,
+              'onUpdate:modelValue': (html) => (content.value = html),
+              tablePaste: true,
+              type: 'base64'
+            }),
+            h('pre', { id: 'saved-html', hidden: true }, content.value)
+          ];
+        }
+      }).mount('#editable-table');
     </script>
   </body>
 </html>

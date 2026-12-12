@@ -34,18 +34,20 @@
                             <el-form-item label="产品编码" required
                                 ><el-input v-model="form.code" :disabled="hasOrders" placeholder="请输入产品编码"
                             /></el-form-item>
-                            <el-form-item label="业务归属" required
-                                ><el-tree-select
-                                    v-model="form.businessDeptId"
+                            <el-form-item label="业务归属" required>
+                                <el-tree-select
+                                    v-model="selectedDepartmentId"
                                     :data="departmentTree"
+                                    :cache-data="currentDepartmentLabel"
                                     :props="{ label: 'deptName', children: 'children' }"
                                     node-key="deptId"
                                     check-strictly
+                                    default-expand-all
                                     :disabled="hasOrders"
                                     placeholder="请选择业务归属"
                                     filterable
-                                    @change="changeBusinessDepartment"
-                                /></el-form-item>
+                                />
+                            </el-form-item>
                         </el-form>
                     </div>
 
@@ -491,15 +493,15 @@ import {
     getProductConfig,
     getProductDictionaries,
     getProductDocument,
-    listBusinessDepartments,
+    listBusinessDepartmentTree,
     listProductDocuments,
     saveProductConfig,
     saveProductDocument
 } from '@/api/product/productManagement';
+import { findBusinessDepartment, type BusinessDepartmentOption } from '@/api/product/productManagement/business-departments';
 import { createProductConfig, toProductRequest } from '@/api/product/productManagement/mapper';
 import { findInvalidProtectionAmount } from '@/api/product/productManagement/validation';
 import { uploadProductFile } from '@/api/product/uploadImage';
-import type { DeptVO } from '@/api/system/dept/types';
 import type {
     AgreementConfigItem,
     AgreementConfigType,
@@ -523,8 +525,7 @@ const tabs: { name: ProductConfigTab; label: string }[] = [
     { name: 'productFile', label: '产品文件' },
     { name: 'agreement', label: '协议配置' }
 ];
-const units = ref<DeptVO[]>([]);
-const departmentTree = computed(() => proxy?.handleTree<DeptVO>(units.value.map((dept) => ({ ...dept })), 'deptId') || []);
+const departmentTree = ref<BusinessDepartmentOption[]>([]);
 const dictionaries = reactive<ProductDictionaries>({ fieldTypes: [], formatRules: [], businessRules: [], agreementTypes: [] });
 const agreementTypeLabel = (value: string) => dictionaries.agreementTypes.find((item) => item.value === value)?.label || value;
 const createEmptyAgreement = (configType: AgreementConfigType): AgreementConfigItem => ({
@@ -570,9 +571,18 @@ const agreementForm = reactive<AgreementConfigItem>(createEmptyAgreement('produc
 const isProductFileForm = computed(() => agreementForm.configType === 'productFile');
 const isCopy = computed(() => Boolean(route.query.copy));
 const form = reactive<ProductConfig>(createProductConfig());
-const changeBusinessDepartment = () => {
-    form.businessUnit = units.value.find((dept) => dept.deptId === form.businessDeptId)?.deptName || '';
-};
+const selectedDepartmentId = computed({
+    get: () => (form.businessDeptId == null ? undefined : String(form.businessDeptId)),
+    set: (deptId) => {
+        form.businessDeptId = deptId;
+        form.businessUnit = deptId == null ? '' : findBusinessDepartment(departmentTree.value, deptId)?.deptName || '';
+    }
+});
+const currentDepartmentLabel = computed(() => {
+    const deptId = selectedDepartmentId.value;
+    if (deptId == null || !form.businessUnit || findBusinessDepartment(departmentTree.value, deptId)) return [];
+    return [{ deptId, deptName: form.businessUnit }];
+});
 const changeCompany = () => {
     if (currentProduct.value)
         currentProduct.value.companyName =
@@ -907,12 +917,16 @@ const save = async (draft: boolean) => {
     saving.value = true;
     // 两个文档页签共用同一个保存接口，提交完整文档列表。
     const section = draft || isNew ? 'all' : activeTab.value === 'productFile' ? 'agreement' : activeTab.value;
+    const saveRoute = router.currentRoute.value;
     let submitted = false;
     try {
-        form.productId = await saveProductConfig(form, section);
+        const productId = await saveProductConfig(form, section);
+        if (router.currentRoute.value !== saveRoute) return;
+        form.productId = productId;
         submitted = true;
         // 回读后端生成的子配置主键，避免下一次保存重复新增方案或字段。
-        const saved = await getProductConfig(form.productId);
+        const saved = await getProductConfig(productId);
+        if (router.currentRoute.value !== saveRoute) return;
         form.apiData = saved.apiData;
         if (draft || isNew) Object.assign(form, saved);
         else if (section === 'plan') form.products = saved.products;
@@ -922,12 +936,13 @@ const save = async (draft: boolean) => {
             form.forceReadRule = saved.forceReadRule;
         } else if (section === 'agreement') form.agreements = saved.agreements;
         proxy?.$modal.msgSuccess(draft ? '临时保存成功' : '配置保存成功');
-        if (isNew) await router.replace({ path: `/product/config/${form.productId}`, query: { tab: activeTab.value } });
+        if (isNew) await router.replace({ name: 'ProductConfig', params: { id: String(productId) }, query: { tab: activeTab.value } });
     } catch (error) {
+        if (router.currentRoute.value !== saveRoute) return;
         if (submitted) {
             loadFailed.value = true;
             proxy?.$modal.msgWarning('配置已保存，但回读失败，请刷新后再编辑');
-            if (isNew) await router.replace({ path: `/product/config/${form.productId}`, query: { tab: activeTab.value } });
+            if (isNew) await router.replace({ name: 'ProductConfig', params: { id: String(form.productId) }, query: { tab: activeTab.value } });
         } else if (error instanceof Error) {
             if (error.message.includes('未返回产品ID')) loadFailed.value = true;
             proxy?.$modal.msgError(error.message);
@@ -937,32 +952,21 @@ const save = async (draft: boolean) => {
     }
 };
 
-let lastConfigurationSource: string | undefined;
-let configurationLoadSequence = 0;
 const loadConfiguration = async () => {
-    const sequence = ++configurationLoadSequence;
+    const configurationRoute = router.currentRoute.value;
     const sourceId = route.query.copy ? String(route.query.copy) : route.params.id ? String(route.params.id) : undefined;
-    lastConfigurationSource = sourceId || '';
-    Object.assign(form, createProductConfig(), { productId: undefined, apiData: undefined, businessDeptId: undefined });
-    productIndex.value = 0;
-    planIndex.value = 0;
-    activeTab.value = getInitialTab();
-    loadFailed.value = false;
-    agreementDialogVisible.value = false;
-    agreementUploadSequence += 1;
-    agreementUploading.value = false;
     loading.value = true;
     companyLoading.value = true;
     try {
         const [configResult, companyResult, departmentResult, dictionaryResult] = await Promise.allSettled([
             getProductConfig(sourceId),
             listEnabledInsuranceCompanies(),
-            listBusinessDepartments(),
+            listBusinessDepartmentTree(),
             getProductDictionaries()
         ]);
-        if (sequence !== configurationLoadSequence) return;
+        if (router.currentRoute.value !== configurationRoute) return;
         if (companyResult.status === 'fulfilled') companyOptions.value = companyResult.value;
-        if (departmentResult.status === 'fulfilled') units.value = departmentResult.value;
+        if (departmentResult.status === 'fulfilled') departmentTree.value = departmentResult.value;
         if (dictionaryResult.status === 'fulfilled') Object.assign(dictionaries, dictionaryResult.value);
         if (configResult.status === 'rejected') {
             loadFailed.value = true;
@@ -970,9 +974,6 @@ const loadConfiguration = async () => {
             return;
         }
         Object.assign(form, configResult.value);
-        if (form.businessDeptId != null && !units.value.some((dept) => dept.deptId === form.businessDeptId)) {
-            units.value.push({ deptId: form.businessDeptId, deptName: form.businessUnit } as DeptVO);
-        }
         form.products.forEach((product) => {
             if (product.companyId != null && !companyOptions.value.some((company) => company.companyId === product.companyId)) {
                 companyOptions.value.push({
@@ -1048,22 +1049,12 @@ const loadConfiguration = async () => {
             form.status = '0';
         }
     } finally {
-        if (sequence === configurationLoadSequence) {
-            loading.value = false;
-            companyLoading.value = false;
-        }
+        loading.value = false;
+        companyLoading.value = false;
     }
 };
 
 onMounted(loadConfiguration);
-watch(
-    () => [route.path, route.query.copy],
-    () => {
-        if (route.name !== 'ProductConfig') return;
-        const source = route.query.copy ? String(route.query.copy) : route.params.id ? String(route.params.id) : '';
-        if (source !== lastConfigurationSource) loadConfiguration();
-    }
-);
 </script>
 
 <style scoped lang="scss">

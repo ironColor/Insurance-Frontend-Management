@@ -29,6 +29,17 @@
     </el-upload>
   </div>
   <div class="editor" :class="{ 'editor--auto-height': props.autoHeight }">
+    <div v-if="tableCount > 0" class="editor-table-actions">
+      <el-button v-if="tableCount === 1" size="small" @click="openTableEditor(0)">编辑表格</el-button>
+      <el-dropdown v-else trigger="click" @command="openTableEditor">
+        <el-button size="small">编辑表格</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-for="number in tableCount" :key="number" :command="number - 1">第 {{ number }} 张表格</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </div>
     <quill-editor
       ref="quillEditorRef"
       v-model:content="content"
@@ -37,6 +48,7 @@
       :style="styles"
       @text-change="(e: any) => $emit('update:modelValue', content)"
     />
+    <TableEditor v-if="tableBeingEdited" :html="tableBeingEdited.html" @cancel="tableBeingEdited = undefined" @apply="applyTableEdit" />
   </div>
 </template>
 
@@ -47,6 +59,7 @@ import { QuillEditor, Quill } from '@vueup/vue-quill';
 import { propTypes } from '@/utils/propTypes';
 import { globalHeaders } from '@/utils/request';
 import { cleanTable, registerTablePaste } from './table';
+import TableEditor from './TableEditor.vue';
 
 const QuillRuntime = Quill as any;
 registerTablePaste(QuillRuntime);
@@ -168,6 +181,37 @@ const styles = computed(() => {
 });
 
 const content = ref('');
+const tableBeingEdited = shallowRef<{ node: HTMLElement; html: string }>();
+const tableCount = computed(() => {
+  if (!props.tablePaste || props.readOnly || !content.value.includes('ql-pasted-table')) return 0;
+  const template = document.createElement('template');
+  template.innerHTML = content.value;
+  return template.content.querySelectorAll('.ql-pasted-table > table').length;
+});
+
+function openTableEditor(tableIndex: number) {
+  const quill = toRaw(quillEditorRef.value).getQuill();
+  const table = (quill.root as HTMLElement).querySelectorAll('.ql-pasted-table > table')[tableIndex];
+  if (!table || !quill.isEnabled()) return;
+  tableBeingEdited.value = { node: table.parentElement, html: cleanTable(table) };
+}
+
+function applyTableEdit(html: string) {
+  const original = tableBeingEdited.value;
+  tableBeingEdited.value = undefined;
+  if (!original || original.html === html) return;
+  const quill = toRaw(quillEditorRef.value).getQuill();
+  if (!quill.root.contains(original.node) || !quill.isEnabled()) return;
+  const blot = QuillRuntime.find(original.node);
+  if (!blot) return;
+  const index = quill.getIndex(blot);
+  const Delta = QuillRuntime.import('delta');
+  const history = quill.getModule('history');
+  history.cutoff();
+  quill.updateContents(new Delta().retain(index).insert({ pastedTable: html }).delete(1), 'user');
+  history.cutoff();
+}
+
 watch(
   () => props.modelValue,
   (v: string) => {
@@ -277,6 +321,11 @@ const handleUploadError = (err: any) => {
 }
 .quill-img {
   display: none;
+}
+.editor-table-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
 }
 .ql-editor .ql-pasted-table {
   overflow-x: auto;

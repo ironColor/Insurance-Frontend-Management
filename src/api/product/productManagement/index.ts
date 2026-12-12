@@ -5,6 +5,7 @@ import type { DeptVO } from '@/api/system/dept/types';
 import type { ApiDoc, ApiProduct, ProductId } from './apiTypes';
 import type { ProductConfig, ProductConfigSection, ProductDictionaries, ProductQuery } from './types';
 import { createProductConfig, toAgreement, toProductConfig, toProductRequest, toProductRow } from './mapper';
+import { toBusinessDepartmentTree } from './business-departments';
 
 const productUrl = '/product/product';
 
@@ -113,6 +114,11 @@ export const getProductQrCode = async (productId: ProductId): Promise<Blob> => {
 export const listBusinessDepartments = async (): Promise<DeptVO[]> => {
   const response = await listDept();
   return (response.data || []).filter((dept: DeptVO) => dept.status === '0');
+};
+
+export const listBusinessDepartmentTree = async () => {
+  const response = await listDept();
+  return toBusinessDepartmentTree(response.data || []);
 };
 
 export const getProductDictionaries = async (): Promise<ProductDictionaries> => {

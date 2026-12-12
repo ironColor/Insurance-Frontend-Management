@@ -1,4 +1,4 @@
-/** Preserve pasted table structure without accepting scripts, event handlers or remote content. */
+/** 保留表格结构及单元格中的基本排版。 */
 export function cleanTable(source: Element): string {
   const tags = new Set([
     'TABLE',
@@ -27,14 +27,16 @@ export function cleanTable(source: Element): string {
       return;
     }
     if (!(node instanceof Element) || ['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT'].includes(node.tagName)) return;
-    const target = tags.has(node.tagName) ? document.createElement(node.tagName.toLowerCase()) : parent;
+    const isCellParagraph = node.tagName === 'DIV' && parent.closest('td, th');
+    const target = tags.has(node.tagName) || isCellParagraph ? document.createElement(node.tagName.toLowerCase()) : parent;
     if (target !== parent) {
       if (node.tagName === 'TABLE') target.setAttribute('style', 'width:100%;border-collapse:collapse');
       if (['TD', 'TH'].includes(node.tagName)) {
         target.setAttribute('style', 'border:1px solid #c0c4cc;padding:8px;white-space:normal');
         for (const key of ['colspan', 'rowspan']) {
           const value = node.getAttribute(key) || '';
-          if (/^\d{1,2}$/.test(value) && Number(value) > 0) target.setAttribute(key, value);
+          const maxSpan = key === 'colspan' ? 1000 : 65534;
+          if (/^\d+$/.test(value) && Number(value) > 0 && Number(value) <= maxSpan) target.setAttribute(key, value);
         }
       }
       parent.appendChild(target);

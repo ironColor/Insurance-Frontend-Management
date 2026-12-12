@@ -100,7 +100,7 @@ export const toProductConfig = (item: ApiProduct): ProductConfig => {
     businessUnit: item.businessDeptName || '',
     businessDeptId: item.businessDeptId,
     status: item.status === '1' ? '1' : '0',
-    subtitle: item.productTitle || '',
+    subtitle: item.productDesc || item.productTitle || '',
     introduction: media?.introInfo ?? item.introInfo ?? '',
     introductionMediaType: media?.type === '2' ? 'carousel' : 'video',
     introductionVideoUrl: media?.videoUrl || '',
@@ -199,7 +199,8 @@ export const toProductRequest = (config: ProductConfig): ApiProduct => {
     productCode: config.code,
     businessDeptId: config.businessDeptId,
     businessDeptName: config.businessUnit,
-    productTitle: config.subtitle,
+    // 保留编辑器的空白 HTML，避免清空副标题后重新显示历史 productTitle。
+    productDesc: config.subtitle || '<p><br></p>',
     insCompanyId: config.products.find((group) => group.type === '主险')?.companyId ?? source.insCompanyId,
     insCompanyName: config.products.find((group) => group.type === '主险')?.companyName ?? source.insCompanyName,
     status: config.status || '0',
