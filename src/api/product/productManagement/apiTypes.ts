@@ -129,6 +129,13 @@ export interface ApiFieldConfig {
   triggerFields?: string;
 }
 
+export interface ApiDocLink {
+  docLinkId?: ProductId;
+  docId?: ProductId;
+  linkName?: string;
+  linkUrl?: string;
+}
+
 export interface ApiDoc {
   docId?: ProductId;
   productId?: ProductId;
@@ -139,6 +146,7 @@ export interface ApiDoc {
   contentType?: string;
   contentText?: string;
   contentUrl?: string;
+  linkList?: ApiDocLink[];
   filePath?: string;
   fileName?: string;
   isForceRead?: string;

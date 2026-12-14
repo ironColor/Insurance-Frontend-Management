@@ -29,7 +29,12 @@
                         <div class="section-title blue-title">基本信息</div>
                         <el-form :model="form" label-position="top" class="basic-grid">
                             <el-form-item label="产品名称" required
-                                ><el-input v-model="form.name" :disabled="hasOrders" placeholder="请输入产品名称"
+                                ><el-input
+                                    v-model="form.name"
+                                    :disabled="hasOrders"
+                                    :maxlength="PRODUCT_NAME_MAX_LENGTH"
+                                    show-word-limit
+                                    placeholder="请输入产品名称"
                             /></el-form-item>
                             <el-form-item label="产品编码" required
                                 ><el-input v-model="form.code" :disabled="hasOrders" placeholder="请输入产品编码"
@@ -397,10 +402,16 @@
                                     </el-form-item>
                                 </div>
 
-                                <el-form-item v-if="agreementForm.contentType === 'link'" label="链接地址" required>
-                                    <div class="agreement-link-input">
-                                        <el-input v-model="agreementForm.link" placeholder="请输入以 http:// 或 https:// 开头的完整地址" />
-                                        <el-button @click="testAgreementLink">测试链接</el-button>
+                                <el-form-item v-if="agreementForm.contentType === 'link'" label="链接" required>
+                                    <div class="agreement-link-editor">
+                                        <div v-if="!agreementForm.links.length" class="agreement-link-empty">暂无链接，请点击下方“添加链接”</div>
+                                        <div v-for="(link, linkIndex) in agreementForm.links" :key="linkIndex" class="agreement-link-row">
+                                            <el-input v-model="link.linkName" placeholder="请输入链接名称" />
+                                            <el-input v-model="link.linkUrl" placeholder="请输入以 http:// 或 https:// 开头的完整地址" />
+                                            <el-button @click="testAgreementLink(link.linkUrl)">测试</el-button>
+                                            <el-button link type="danger" @click="removeAgreementLink(linkIndex)">删除</el-button>
+                                        </div>
+                                        <el-button class="agreement-link-add" @click="addAgreementLink">＋ 添加链接</el-button>
                                     </div>
                                 </el-form-item>
                                 <el-form-item v-else-if="agreementForm.contentType === 'attachment'" label="上传附件" required>
@@ -463,7 +474,7 @@
             </main>
 
             <footer class="config-footer">
-                <el-button @click="router.push('/product/product')">取消</el-button>
+                <el-button @click="cancelConfiguration">取消</el-button>
                 <el-button
                     :loading="saving"
                     :disabled="loading || loadFailed || mediaUploading || agreementUploading || documentSaving"
@@ -538,7 +549,7 @@ const createEmptyAgreement = (configType: AgreementConfigType): AgreementConfigI
     version: '',
     contentType: 'text',
     content: '',
-    link: '',
+    links: [],
     fileName: '',
     filePath: '',
     enabled: true,
@@ -568,8 +579,14 @@ const documentQueries = reactive({ productFile: createDocumentFilter(), agreemen
 const agreementDialogVisible = ref(false);
 const editingAgreementIndex = ref(-1);
 const agreementForm = reactive<AgreementConfigItem>(createEmptyAgreement('productFile'));
+const ensureAgreementLinks = () => {
+    if (!Array.isArray(agreementForm.links)) agreementForm.links = [];
+    if (agreementForm.contentType === 'link' && !agreementForm.links.length) agreementForm.links.push({ linkName: '', linkUrl: '' });
+};
+watch(() => agreementForm.contentType, ensureAgreementLinks);
 const isProductFileForm = computed(() => agreementForm.configType === 'productFile');
 const isCopy = computed(() => Boolean(route.query.copy));
+const PRODUCT_NAME_MAX_LENGTH = 50;
 const form = reactive<ProductConfig>(createProductConfig());
 const selectedDepartmentId = computed({
     get: () => (form.businessDeptId == null ? undefined : String(form.businessDeptId)),
@@ -643,12 +660,18 @@ const openAgreementDialog = async (item?: AgreementConfigItem) => {
     const configType = item?.configType ?? documentTab.value;
     editingAgreementIndex.value = item ? form.agreements.indexOf(item) : -1;
     Object.assign(agreementForm, createEmptyAgreement(configType), item);
+    ensureAgreementLinks();
     agreementDialogVisible.value = true;
     if (form.productId != null && item?.apiData?.docId != null) {
         documentLoading.value = true;
         try {
             const detail = await getProductDocument(item.apiData.docId);
-            if (agreementDialogVisible.value) Object.assign(agreementForm, detail, { configType });
+            if (agreementDialogVisible.value) {
+                // 详情接口未返回 linkList 时，沿用列表中的本地链接，避免多条链接丢失。
+                const links = detail.apiData?.linkList?.length ? detail.links : item.links?.length ? item.links : detail.links;
+                Object.assign(agreementForm, detail, { configType, links });
+                ensureAgreementLinks();
+            }
         } catch {
             agreementDialogVisible.value = false;
         } finally {
@@ -666,6 +689,29 @@ const hasEditorContent = (content = '') =>
         .replace(/<[^>]*>/g, '')
         .replace(/&nbsp;/g, '')
         .trim().length > 0;
+const isHttpLink = (value: string) => {
+    try {
+        const url = new URL(value);
+        return url.protocol === 'http:' || url.protocol === 'https:';
+    } catch {
+        return false;
+    }
+};
+const validateAgreementLinks = () => {
+    if (!agreementForm.links.length) return '请至少添加一个链接';
+    const filledLinks = agreementForm.links
+        .map((link, index) => ({ index, linkName: link.linkName.trim(), linkUrl: link.linkUrl.trim() }))
+        .filter((link) => link.linkName || link.linkUrl);
+    if (!filledLinks.length) return '请填写链接名称和链接地址';
+    for (const link of filledLinks) {
+        if (!link.linkName) return `请填写第 ${link.index + 1} 个链接的名称`;
+        if (!link.linkUrl) return `请填写第 ${link.index + 1} 个链接的地址`;
+        if (!isHttpLink(link.linkUrl)) return `第 ${link.index + 1} 个链接地址需以 http:// 或 https:// 开头`;
+    }
+    return '';
+};
+const addAgreementLink = () => agreementForm.links.push({ linkName: '', linkUrl: '' });
+const removeAgreementLink = (index: number) => agreementForm.links.splice(index, 1);
 const saveAgreementConfig = async () => {
     if (loading.value || loadFailed.value || documentSaving.value || documentLoading.value || agreementUploading.value) return;
     if (!agreementForm.name.trim() || !agreementForm.agreementType) {
@@ -677,9 +723,15 @@ const saveAgreementConfig = async () => {
         proxy?.$modal.msgWarning(isProductFileForm.value ? '请填写文件内容' : '请填写协议内容');
         return;
     }
-    if (contentType === 'link' && !agreementForm.link?.trim()) {
-        proxy?.$modal.msgWarning('请输入链接地址');
-        return;
+    if (contentType === 'link') {
+        const linkMessage = validateAgreementLinks();
+        if (linkMessage) {
+            proxy?.$modal.msgWarning(linkMessage);
+            return;
+        }
+        agreementForm.links = agreementForm.links
+            .map((link) => ({ linkName: link.linkName.trim(), linkUrl: link.linkUrl.trim() }))
+            .filter((link) => link.linkName || link.linkUrl);
     }
     if (contentType === 'attachment' && !agreementForm.filePath) {
         proxy?.$modal.msgWarning('请上传附件');
@@ -697,7 +749,21 @@ const saveAgreementConfig = async () => {
             await saveProductDocument(doc);
             submitted = true;
             agreementDialogVisible.value = false;
-            form.agreements = await listProductDocuments(form.productId);
+            const previousAgreements = form.agreements;
+            const previousDocIds = new Set(previousAgreements.map((agreement) => String(agreement.apiData?.docId ?? '')).filter(Boolean));
+            const savedDocId = String(item.apiData?.docId ?? '');
+            const isNewDocument = editingAgreementIndex.value < 0;
+            const documents = await listProductDocuments(form.productId);
+            form.agreements = documents.map((document) => {
+                const docId = String(document.apiData?.docId ?? '');
+                const local = previousAgreements.find((agreement) => docId !== '' && String(agreement.apiData?.docId ?? '') === docId);
+                const isSavedDocument = isNewDocument
+                    ? docId !== '' && !previousDocIds.has(docId) && document.name === item.name && document.configType === item.configType
+                    : docId !== '' && docId === savedDocId;
+                // 列表接口可能不返回 linkList，合并本地链接，避免多条链接被 contentUrl 单条覆盖。
+                const links = isSavedDocument && item.links.length ? item.links : local?.links?.length ? local.links : document.links;
+                return { ...document, links };
+            });
         } else if (editingAgreementIndex.value >= 0) form.agreements.splice(editingAgreementIndex.value, 1, item);
         else form.agreements.unshift({ ...item, id: Date.now() });
         agreementDialogVisible.value = false;
@@ -750,14 +816,12 @@ const handleAgreementFileChange = async (uploadFile: UploadFile) => {
         if (sequence === agreementUploadSequence) agreementUploading.value = false;
     }
 };
-const testAgreementLink = () => {
-    try {
-        const url = new URL(agreementForm.link || '');
-        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('invalid protocol');
-        proxy?.$modal.msgSuccess('链接格式有效');
-    } catch {
+const testAgreementLink = (linkUrl: string) => {
+    if (!isHttpLink(linkUrl?.trim())) {
         proxy?.$modal.msgWarning('请输入有效的 http:// 或 https:// 链接');
+        return;
     }
+    proxy?.$modal.msgSuccess('链接格式有效');
 };
 const selectProduct = (index: number) => {
     productIndex.value = index;
@@ -852,6 +916,8 @@ const validateFieldsConfig = () => {
 };
 const validateBasicConfig = () => {
     if (!form.name.trim() || !form.code.trim() || !form.businessUnit || form.businessDeptId == null) return '请完整填写产品名称、产品编码和业务归属';
+    // 已有订单的产品名称不可编辑，历史数据可能超过长度限制，此时不再拦截保存。
+    if (!hasOrders.value && form.name.trim().length > PRODUCT_NAME_MAX_LENGTH) return `产品名称不能超过${PRODUCT_NAME_MAX_LENGTH}个字符`;
     return '';
 };
 const validatePlanConfig = () => {
@@ -952,6 +1018,25 @@ const save = async (draft: boolean) => {
     }
 };
 
+const resetConfigurationState = () => {
+    Object.assign(form, createProductConfig(), { productId: undefined, apiData: undefined, businessDeptId: undefined });
+    form.forceRead.push(createImportantForceRead());
+    productIndex.value = 0;
+    planIndex.value = 0;
+    activeTab.value = 'basic';
+    loadFailed.value = false;
+    agreementDialogVisible.value = false;
+    agreementUploadSequence += 1;
+    agreementUploading.value = false;
+    documentSaving.value = false;
+    documentLoading.value = false;
+    mediaUploading.value = false;
+    saving.value = false;
+};
+const cancelConfiguration = () => {
+    resetConfigurationState();
+    proxy?.$tab.closeOpenPage({ path: route.meta.activeMenu || '/product/product', replace: true });
+};
 const loadConfiguration = async () => {
     const configurationRoute = router.currentRoute.value;
     const sourceId = route.query.copy ? String(route.query.copy) : route.params.id ? String(route.params.id) : undefined;
@@ -998,6 +1083,10 @@ const loadConfiguration = async () => {
         form.agreements = form.agreements.map((item, index) => {
             const configType = item.configType || 'productFile';
             const contentType = item.contentType || (item.url ? 'link' : 'attachment');
+            const links = (item.links?.length ? item.links : item.url ? [{ linkName: item.name || '', linkUrl: item.url }] : []).map((link) => ({
+                linkName: link.linkName || '',
+                linkUrl: link.linkUrl || ''
+            }));
             return {
                 ...item,
                 id: item.id ?? index + 1,
@@ -1006,7 +1095,7 @@ const loadConfiguration = async () => {
                 agreementType: item.agreementType || '',
                 contentType,
                 content: item.content || '',
-                link: item.link || item.url || '',
+                links,
                 fileName: item.fileName || '',
                 enabled: item.enabled ?? true,
                 sort: item.sort ?? (configType === 'productFile' ? index + 1 : undefined),
@@ -1558,11 +1647,33 @@ onMounted(loadConfiguration);
     width: 100%;
     display: block;
 }
-.agreement-link-input {
+.agreement-link-editor {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+}
+.agreement-link-row {
     width: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto auto;
+    align-items: center;
     gap: 10px;
+    padding: 12px;
+    border: 1px solid #e3eaf3;
+    border-radius: 8px;
+    background: #fafcfe;
+}
+.agreement-link-row :deep(.el-button + .el-button) {
+    margin-left: 0;
+}
+.agreement-link-empty {
+    color: #909399;
+    font-size: 13px;
+}
+.agreement-link-add {
+    align-self: flex-start;
 }
 .agreement-upload,
 .agreement-upload :deep(.el-upload),
@@ -1689,7 +1800,7 @@ onMounted(loadConfiguration);
     .agreement-meta-grid .agreement-remark-item {
         grid-column: auto;
     }
-    .agreement-link-input {
+    .agreement-link-row {
         grid-template-columns: 1fr;
     }
     .content-type-options {

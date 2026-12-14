@@ -68,24 +68,28 @@ export const toProductRow = (item: ApiProduct & { createTime?: string }): Produc
   status: item.status === '1' ? '1' : '0'
 });
 
-export const toAgreement = (doc: ApiDoc): AgreementConfigItem => ({
-  apiData: doc,
-  id: doc.docId,
-  configType: doc.classify === '2' ? 'agreement' : 'productFile',
-  code: doc.code || '',
-  name: doc.name || '',
-  agreementType: doc.agreementType || '',
-  version: doc.version || '',
-  contentType: doc.contentType === '2' ? 'link' : doc.contentType === '3' ? 'attachment' : 'text',
-  content: doc.contentText || '',
-  link: doc.contentUrl || '',
-  fileName: doc.fileName || '',
-  filePath: doc.filePath || '',
-  enabled: enabled(doc.visible),
-  sort: doc.sort,
-  remark: doc.remarks || '',
-  updatedAt: doc.updateTime || ''
-});
+export const toAgreement = (doc: ApiDoc): AgreementConfigItem => {
+  const linkSource = doc.linkList?.length ? doc.linkList : doc.contentUrl ? [{ linkName: doc.name || '', linkUrl: doc.contentUrl }] : [];
+  const links = linkSource.map((link) => ({ linkName: link.linkName || '', linkUrl: link.linkUrl || '' }));
+  return {
+    apiData: doc,
+    id: doc.docId,
+    configType: doc.classify === '2' ? 'agreement' : 'productFile',
+    code: doc.code || '',
+    name: doc.name || '',
+    agreementType: doc.agreementType || '',
+    version: doc.version || '',
+    contentType: doc.contentType === '2' ? 'link' : doc.contentType === '3' ? 'attachment' : 'text',
+    content: doc.contentText || '',
+    links,
+    fileName: doc.fileName || '',
+    filePath: doc.filePath || '',
+    enabled: enabled(doc.visible),
+    sort: doc.sort,
+    remark: doc.remarks || '',
+    updatedAt: doc.updateTime || ''
+  };
+};
 
 export const toProductConfig = (item: ApiProduct): ProductConfig => {
   const config = createProductConfig();
@@ -303,22 +307,28 @@ export const toProductRequest = (config: ProductConfig): ApiProduct => {
       visible: flag(doc.enabled),
       sort: doc.sort ?? index + 1
     })),
-    docList: config.agreements.map((doc, index) => ({
-      ...identity(doc.apiData, 'docId', 'productId'),
-      productId,
-      classify: doc.configType === 'agreement' ? '2' : '3',
-      code: doc.code,
-      name: doc.name,
-      agreementType: doc.agreementType,
-      version: doc.version,
-      contentType: !doc.contentType || doc.contentType === 'text' ? '1' : doc.contentType === 'link' ? '2' : '3',
-      contentText: doc.content || '',
-      contentUrl: doc.link || '',
-      fileName: doc.fileName || '',
-      filePath: doc.filePath || '',
-      visible: flag(doc.enabled),
-      sort: doc.sort ?? index + 1,
-      remarks: doc.remark || ''
-    }))
+    docList: config.agreements.map((doc, index) => {
+      const links = (doc.contentType === 'link' ? doc.links || [] : [])
+        .map((link) => ({ linkName: (link.linkName || '').trim(), linkUrl: (link.linkUrl || '').trim() }))
+        .filter((link) => link.linkName || link.linkUrl);
+      return {
+        ...identity(doc.apiData, 'docId', 'productId'),
+        productId,
+        classify: doc.configType === 'agreement' ? '2' : '3',
+        code: doc.code,
+        name: doc.name,
+        agreementType: doc.agreementType,
+        version: doc.version,
+        contentType: !doc.contentType || doc.contentType === 'text' ? '1' : doc.contentType === 'link' ? '2' : '3',
+        contentText: doc.content || '',
+        contentUrl: links[0]?.linkUrl || '',
+        linkList: links,
+        fileName: doc.fileName || '',
+        filePath: doc.filePath || '',
+        visible: flag(doc.enabled),
+        sort: doc.sort ?? index + 1,
+        remarks: doc.remark || ''
+      };
+    })
   };
 };

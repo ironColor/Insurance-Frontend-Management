@@ -15,10 +15,18 @@
         <el-form-item prop="productName"
           ><el-input v-model="query.productName" placeholder="产品名称" clearable @keyup.enter="search"
         /></el-form-item>
-        <el-form-item prop="businessUnit"
-          ><el-select v-model="query.businessDeptId" placeholder="选择业务归属" clearable filterable
-            ><el-option v-for="x in units" :key="x.deptId" :label="x.deptName" :value="x.deptId" /></el-select
-        ></el-form-item>
+        <el-form-item prop="businessDeptId"
+          ><el-tree-select
+            v-model="query.businessDeptId"
+            :data="departmentTree"
+            :props="{ label: 'deptName', children: 'children' }"
+            node-key="deptId"
+            check-strictly
+            default-expand-all
+            clearable
+            filterable
+            placeholder="选择业务归属"
+        /></el-form-item>
         <el-form-item><el-button type="primary" @click="search">查询</el-button></el-form-item>
         <el-form-item class="add-action">
           <el-button type="primary" @click="router.push({ name: 'ProductConfig', params: { id: '' } })">新增</el-button>
@@ -67,12 +75,12 @@
   </div>
 </template>
 <script setup name="ProductList" lang="ts">
-import { changeProductStatus, getProductQrCode, listBusinessDepartments, listProducts } from '@/api/product/productManagement';
+import { changeProductStatus, getProductQrCode, listBusinessDepartmentTree, listProducts } from '@/api/product/productManagement';
+import type { BusinessDepartmentOption } from '@/api/product/productManagement/business-departments';
 import type { ProductQuery, ProductVO } from '@/api/product/productManagement/types';
-import type { DeptVO } from '@/api/system/dept/types';
 const router = useRouter();
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
-const units = ref<DeptVO[]>([]);
+const departmentTree = ref<BusinessDepartmentOption[]>([]);
 const loading = ref(false);
 const list = ref<ProductVO[]>([]);
 const total = ref(0);
@@ -130,7 +138,7 @@ const showQr = async (row: ProductVO) => {
 };
 const showOrders = (row: ProductVO, _type: string) => router.push({ path: '/order/list', query: { productId: String(row.productId) } });
 onMounted(async () => {
-  await Promise.allSettled([load(), listBusinessDepartments().then((result) => (units.value = result))]);
+  await Promise.allSettled([load(), listBusinessDepartmentTree().then((result) => (departmentTree.value = result))]);
 });
 onActivated(() => {
   if (!loading.value) load();

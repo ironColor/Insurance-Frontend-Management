@@ -108,6 +108,11 @@ export interface ForceReadRule {
 export type AgreementConfigType = 'productFile' | 'agreement';
 export type AgreementContentType = 'text' | 'link' | 'attachment';
 
+export interface AgreementLink {
+  linkName: string;
+  linkUrl: string;
+}
+
 export interface AgreementConfigItem {
   apiData?: ApiDoc;
   id?: ProductId;
@@ -118,7 +123,7 @@ export interface AgreementConfigItem {
   version?: string;
   contentType?: AgreementContentType;
   content?: string;
-  link?: string;
+  links: AgreementLink[];
   fileName?: string;
   filePath?: string;
   enabled: boolean;
