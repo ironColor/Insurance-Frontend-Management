@@ -1,3 +1,4 @@
+import { coveragePeriod } from '@/utils/coverage-period';
 import type { OrderQuery, OrderVO } from './types';
 /** Never silently stringify an already rounded int64. */
 export const requireProductId = (value: string | number): string => {
@@ -41,6 +42,17 @@ const orderBlocks = (orderData: unknown) => {
   return record(data) ? sortedBlocks(data.blockConfigList) : [];
 };
 const blockName = (block: Record<string, unknown>) => typeof block.blockName === 'string' ? block.blockName.trim() : '';
+
+export const orderCoveragePeriods = (order: Pick<OrderVO, 'orderData' | 'policyEffectiveDate' | 'policyExpiryDate'>) => {
+  const data = parse(order.orderData);
+  const periods = record(data) ? sortedBlocks(data.planGroupList).flatMap((group) => {
+    const period = coveragePeriod(group.guaranteeTimeBegin, group.guaranteeTimeEnd);
+    return period ? [{ name: typeof group.groupName === 'string' ? group.groupName.trim() : '', period }] : [];
+  }) : [];
+  if (periods.length) return periods;
+  const period = coveragePeriod(order.policyEffectiveDate, order.policyExpiryDate);
+  return period ? [{ name: '', period }] : [];
+};
 
 /** 列按历史字段标识合并，分组名称取自对应订单的投保区块。 */
 export const orderColumns = (rows: Pick<OrderVO, 'fieldData' | 'orderData'>[], blocks: unknown = []): OrderField[] => {

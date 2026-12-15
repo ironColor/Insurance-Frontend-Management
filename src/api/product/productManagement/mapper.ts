@@ -1,3 +1,4 @@
+import { coverageDate } from '@/utils/coverage-period';
 import type { ApiDoc, ApiProduct } from './apiTypes';
 import type { AgreementConfigItem, ProductConfig, ProductVO } from './types';
 
@@ -35,13 +36,12 @@ export const createProductConfig = (): ProductConfig => ({
   businessUnit: '',
   status: '0',
   subtitle: '',
+  logoUrl: '',
   products: [],
   introduction: '',
   introductionMediaType: 'video',
   introductionVideoUrl: '',
   introductionVideoName: '',
-  introductionVideoPoster: '',
-  introductionVideoPosterName: '',
   introductionVideoAutoplay: true,
   introductionVideoMuted: true,
   introductionCarouselImages: [],
@@ -105,10 +105,10 @@ export const toProductConfig = (item: ApiProduct): ProductConfig => {
     businessDeptId: item.businessDeptId,
     status: item.status === '1' ? '1' : '0',
     subtitle: item.productDesc || item.productTitle || '',
+    logoUrl: item.logoUrl || '',
     introduction: media?.introInfo ?? item.introInfo ?? '',
     introductionMediaType: media?.type === '2' ? 'carousel' : 'video',
     introductionVideoUrl: media?.videoUrl || '',
-    introductionVideoPoster: item.logoUrl || '',
     introductionCarouselImages: parseStringList(media?.picUrl).map((url, index) => ({ id: `image-${index}`, name: '', url })),
     introductionCarouselInterval: media?.intervals || 3,
     customerServicePhone: service?.phone || '',
@@ -121,6 +121,8 @@ export const toProductConfig = (item: ApiProduct): ProductConfig => {
     type: group.classify === '2' ? '附加险' : '主险',
     companyId: group.insCompanyId,
     companyName: group.insCompanyName,
+    guaranteeTimeBegin: coverageDate(group.guaranteeTimeBegin),
+    guaranteeTimeEnd: coverageDate(group.guaranteeTimeEnd),
     required: group.required === '1',
     plans: sorted(group.planList).map((plan) => ({
       apiData: plan,
@@ -208,7 +210,7 @@ export const toProductRequest = (config: ProductConfig): ApiProduct => {
     insCompanyId: config.products.find((group) => group.type === '主险')?.companyId ?? source.insCompanyId,
     insCompanyName: config.products.find((group) => group.type === '主险')?.companyName ?? source.insCompanyName,
     status: config.status || '0',
-    logoUrl: config.introductionVideoPoster,
+    logoUrl: config.logoUrl,
     media: {
       ...identity(source.media, 'id', 'productId'),
       productId,
@@ -232,6 +234,8 @@ export const toProductRequest = (config: ProductConfig): ApiProduct => {
       classify: group.type === '附加险' ? '2' : '1',
       insCompanyId: group.companyId,
       insCompanyName: group.companyName,
+      guaranteeTimeBegin: group.guaranteeTimeBegin === '' ? null : group.guaranteeTimeBegin,
+      guaranteeTimeEnd: group.guaranteeTimeEnd === '' ? null : group.guaranteeTimeEnd,
       required: flag(group.required),
       visible: group.apiData?.visible ?? '1',
       sort: groupIndex + 1,
@@ -302,7 +306,7 @@ export const toProductRequest = (config: ProductConfig): ApiProduct => {
       contentType: '1',
       contentText: doc.content,
       isForceRead: flag(!doc.important),
-      readStyle: doc.important ? '' : [doc.requireScroll ? '1' : '', doc.requireDuration ? '2' : ''].filter(Boolean).join(','),
+      readStyle: doc.important ? '3' : [doc.requireScroll ? '1' : '', doc.requireDuration ? '2' : ''].filter(Boolean).join(','),
       readSeconds: doc.requireDuration ? doc.seconds : 0,
       visible: flag(doc.enabled),
       sort: doc.sort ?? index + 1

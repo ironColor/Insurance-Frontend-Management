@@ -52,6 +52,9 @@
         <template v-if="selected">
           <el-descriptions :column="1" border>
             <el-descriptions-item v-for="item in detailFields" :key="item.key" :label="item.label">{{ selected[item.key] ?? '未知' }}</el-descriptions-item>
+            <el-descriptions-item v-for="({ name, period }, index) in selectedCoverage" :key="index" :label="name ? `${name}保障期` : '保障期'">
+              {{ period }}
+            </el-descriptions-item>
             <el-descriptions-item v-for="(options, key) in dictionaries" :key="key" :label="statusLabels[key]">{{ statusText(selected[key], options) }}</el-descriptions-item>
           </el-descriptions>
           <h3>投保信息</h3>
@@ -87,7 +90,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import FileSaver from 'file-saver';
 import { listOrders, getOrderStatistics, getOrder, exportOrders } from '@/api/order';
-import { displayAmount, statusText, orderSections, orderFieldValue, safeRecordValue, refundStatusDefaults, type OrderField } from '@/api/order/contract';
+import { displayAmount, statusText, orderCoveragePeriods, orderSections, orderFieldValue, safeRecordValue, refundStatusDefaults, type OrderField } from '@/api/order/contract';
 import { getDicts } from '@/api/system/dict/data';
 import type { OrderQuery, OrderStatistics, OrderVO } from '@/api/order/types';
 const route = useRoute();
@@ -106,6 +109,7 @@ const drawerVisible = ref(false);
 const detailLoading = ref(false);
 const detailError = ref('');
 const selected = ref<OrderVO>();
+const selectedCoverage = computed(() => selected.value ? orderCoveragePeriods(selected.value) : []);
 const detailFieldLabels = ref<OrderField[]>([]);
 const selectedSections = computed(() => selected.value ? orderSections(selected.value, detailFieldLabels.value) : []);
 let sequence = 0;

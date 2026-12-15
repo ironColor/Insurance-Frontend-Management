@@ -2,7 +2,7 @@ import request from '@/utils/request';
 import { getDicts } from '@/api/system/dict/data';
 import { listDept } from '@/api/system/dept';
 import type { DeptVO } from '@/api/system/dept/types';
-import type { ApiDoc, ApiProduct, ProductId } from './apiTypes';
+import type { ApiBlockConfig, ApiDoc, ApiMedia, ApiPlanGroup, ApiProduct, ApiServicePhone, ProductId } from './apiTypes';
 import type { ProductConfig, ProductConfigSection, ProductDictionaries, ProductQuery } from './types';
 import { createProductConfig, toAgreement, toProductConfig, toProductRequest, toProductRow } from './mapper';
 import { toBusinessDepartmentTree } from './business-departments';
@@ -29,10 +29,29 @@ export const listProducts = async (query: ProductQuery) => {
 export const changeProductStatus = (productId: ProductId, status: '0' | '1') =>
   request({ url: `${productUrl}/editStatus`, method: 'put', data: { productId, status } });
 
-export const listProductDocuments = async (productId: ProductId) => {
-  const response = await request<ApiDoc[]>({ url: '/product/doc/docList', method: 'get', params: { productId } });
-  return (response.data || []).filter((doc) => doc.classify === '2' || doc.classify === '3').map(toAgreement);
+const productPath = (id: ProductId) => `${productUrl}/${encodeURIComponent(String(id))}`;
+
+const readProductList = async <T extends object>(url: string, params?: { classify: string }): Promise<T[]> => {
+  const { data } = await request<T[]>({ url, method: 'get', ...(params ? { params } : {}) });
+  if (!Array.isArray(data) || data.some((row) => !row || typeof row !== 'object' || Array.isArray(row))) {
+    throw new Error('产品配置接口返回的列表格式异常');
+  }
+  return data;
 };
+
+const readProductDocuments = async (id: ProductId, classify: '1' | '2' | '3'): Promise<ApiDoc[]> => {
+  const path = classify === '1' ? 'forceDoc' : 'doc';
+  const documents = await readProductList<ApiDoc>(`${productPath(id)}/${path}`, { classify });
+  if (documents.some((doc) => doc.classify != null && String(doc.classify) !== classify)) {
+    throw new Error('产品文件接口返回的分类与请求不一致');
+  }
+  return documents.map((doc) => ({ ...doc, classify }));
+};
+
+export const listProductDocuments = async (productId: ProductId, classify: '2' | '3') =>
+  (await readProductDocuments(productId, classify)).map(toAgreement);
+
+export const getProductBlocks = (id: ProductId) => readProductList<ApiBlockConfig>(`${productPath(id)}/block`);
 
 export const getProductDocument = async (docId: ProductId) => {
   const response = await request<ApiDoc>({ url: `/product/doc/${docId}`, method: 'get' });
@@ -43,23 +62,45 @@ export const saveProductDocument = (doc: ApiDoc) => request({ url: '/product/doc
 
 export const deleteProductDocument = (docId: ProductId) => request({ url: `/product/doc/${docId}`, method: 'delete' });
 
-export const getProductConfig = async (id?: ProductId): Promise<ProductConfig> => {
-  if (id == null) return createProductConfig();
-  const response = await request<ApiProduct>({ url: `${productUrl}/${id}`, method: 'get' });
-  const product = response.data;
-  // 当前详情接口不返回编辑状态，分页接口提供 isEdit，作为后端编辑限制的依据。
-  if (product.isEdit == null) {
+const readProductBase = async (id: ProductId): Promise<ApiProduct> => {
+  const { data } = await request<ApiProduct>({ url: `${productPath(id)}/base`, method: 'get' });
+  if (!data || String(data.productId) !== String(id)) throw new Error('产品基本信息与请求的产品不一致');
+  // 子配置由独立接口返回，避免基础信息回读覆盖其他页签。
+  const { media, planGroupList, blockConfigList, servicePhoneList, forceDocList, docList, ...base } = data;
+  if (base.isEdit == null) {
     const summary = await request<ApiProduct[]>({
       url: `${productUrl}/list`,
       method: 'get',
-      params: { productId: id, productCode: product.productCode, pageNum: 1, pageSize: 100 }
+      params: { productId: id, productCode: base.productCode, pageNum: 1, pageSize: 100 }
     });
     const row = summary.rows?.find((item) => String(item.productId) === String(id));
     if (!row || row.isEdit == null) throw new Error('接口未返回产品编辑状态，无法确认当前配置是否允许修改');
-    product.isEdit = row.isEdit;
-    product.orderNum = row.orderNum;
+    base.isEdit = row.isEdit;
+    base.orderNum = row.orderNum;
   }
-  return toProductConfig(product);
+  return base;
+};
+
+export const getProductConfig = async (id?: ProductId, section: ProductConfigSection | 'all' = 'all'): Promise<ProductConfig> => {
+  if (id == null) return createProductConfig();
+  const path = productPath(id);
+  const readers: Record<ProductConfigSection, () => Promise<Partial<ApiProduct>>> = {
+    basic: () => readProductBase(id),
+    plan: async () => ({ planGroupList: await readProductList<ApiPlanGroup>(`${path}/plan`) }),
+    intro: async () => {
+      const [{ data: media }, servicePhoneList] = await Promise.all([
+        request<ApiMedia>({ url: `${path}/media`, method: 'get' }),
+        readProductList<ApiServicePhone>(`${path}/phone`)
+      ]);
+      if (media != null && (typeof media !== 'object' || Array.isArray(media))) throw new Error('宣传介绍接口返回的数据格式异常');
+      return { media: media ?? undefined, servicePhoneList };
+    },
+    fields: async () => ({ blockConfigList: await getProductBlocks(id) }),
+    read: async () => ({ forceDocList: await readProductDocuments(id, '1') }),
+    agreement: async () => ({ docList: (await Promise.all([readProductDocuments(id, '2'), readProductDocuments(id, '3')])).flat() })
+  };
+  const parts = await Promise.all((section === 'all' ? Object.values(readers) : [readers[section]]).map((read) => read()));
+  return toProductConfig(Object.assign({ productId: id }, ...parts));
 };
 
 /** 临时保存提交整个配置；普通保存提交当前页签，新增配置由后端返回主键。 */
@@ -79,6 +120,7 @@ export const saveProductConfig = async (config: ProductConfig, section: ProductC
     read: `${productUrl}/${config.productId}/forceDoc`,
     agreement: `${productUrl}/${config.productId}/doc`
   };
+  if (section !== 'basic' && section !== 'all') delete data.logoUrl;
   await request({ url: section === 'all' ? `${productUrl}/editAll` : sectionPaths[section], method: 'put', data });
   return config.productId;
 };

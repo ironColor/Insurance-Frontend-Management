@@ -56,6 +56,8 @@ export interface ProductItem {
   type: string;
   companyId?: ProductId;
   companyName?: string;
+  guaranteeTimeBegin?: string;
+  guaranteeTimeEnd?: string;
   required: boolean;
   plans: ProductPlan[];
 }
@@ -145,13 +147,12 @@ export interface ProductConfig {
   businessDeptId?: ProductId;
   status?: '0' | '1';
   subtitle: string;
+  logoUrl: string;
   products: ProductItem[];
   introduction: string;
   introductionMediaType: IntroductionMediaType;
   introductionVideoUrl: string;
   introductionVideoName: string;
-  introductionVideoPoster: string;
-  introductionVideoPosterName: string;
   introductionVideoAutoplay: boolean;
   introductionVideoMuted: boolean;
   introductionCarouselImages: IntroductionCarouselImage[];

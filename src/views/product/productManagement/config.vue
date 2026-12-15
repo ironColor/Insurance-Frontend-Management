@@ -20,7 +20,7 @@
                     <el-alert
                         v-if="hasOrders"
                         class="order-lock-tip"
-                        title="该产品已有订单，仅顶部横幅副标题、保障责任和方案详情可修改"
+                        title="该产品已有订单，产品名称、产品编码和业务归属已锁定"
                         type="warning"
                         :closable="false"
                         show-icon
@@ -53,6 +53,36 @@
                                     filterable
                                 />
                             </el-form-item>
+                            <el-form-item label="产品缩略图">
+                                <div class="product-thumbnail">
+                                    <img v-if="form.logoUrl" :src="form.logoUrl" alt="产品缩略图预览" />
+                                    <div>
+                                        <div class="product-thumbnail-actions">
+                                            <el-upload
+                                                accept="image/jpeg,image/png,image/webp"
+                                                :auto-upload="false"
+                                                :show-file-list="false"
+                                                :disabled="thumbnailControlsDisabled"
+                                                :on-change="handleThumbnailChange"
+                                            >
+                                                <el-button link type="primary" :disabled="thumbnailControlsDisabled" :loading="Boolean(thumbnailUpload)">
+                                                    {{ form.logoUrl ? '更换缩略图' : '上传缩略图' }}
+                                                </el-button>
+                                            </el-upload>
+                                            <el-button
+                                                v-if="form.logoUrl"
+                                                link
+                                                type="danger"
+                                                :disabled="thumbnailControlsDisabled"
+                                                @click="form.logoUrl = ''"
+                                            >
+                                                移除
+                                            </el-button>
+                                        </div>
+                                        <small>展示在小程序首页产品卡片，建议使用 16:9 的图片。</small>
+                                    </div>
+                                </div>
+                            </el-form-item>
                         </el-form>
                     </div>
 
@@ -67,7 +97,7 @@
                     <el-alert
                         v-if="hasOrders"
                         class="order-lock-tip"
-                        title="该产品已有订单，仅保障责任和方案详情可修改"
+                        title="该产品已有订单，可修改保障期、保障责任和方案详情"
                         type="warning"
                         :closable="false"
                         show-icon
@@ -115,6 +145,17 @@
                             <el-form-item label="是否必选"
                                 ><el-checkbox v-model="currentProduct.required" :disabled="hasOrders">必选</el-checkbox></el-form-item
                             >
+                            <el-form-item label="保障期" class="coverage-period-field">
+                                <el-date-picker
+                                    v-model="coverageRange"
+                                    type="daterange"
+                                    value-format="YYYY-MM-DD"
+                                    format="YYYY-MM-DD"
+                                    range-separator="至"
+                                    start-placeholder="开始日期"
+                                    end-placeholder="结束日期"
+                                />
+                            </el-form-item>
                         </el-form>
 
                         <div class="horizontal-tabs scheme-tabs">
@@ -477,14 +518,14 @@
                 <el-button @click="cancelConfiguration">取消</el-button>
                 <el-button
                     :loading="saving"
-                    :disabled="loading || loadFailed || mediaUploading || agreementUploading || documentSaving"
+                    :disabled="saveDisabled"
                     @click="save(true)"
                     >临时保存</el-button
                 >
                 <el-button
                     type="primary"
                     :loading="saving"
-                    :disabled="loading || loadFailed || mediaUploading || agreementUploading || documentSaving"
+                    :disabled="saveDisabled"
                     @click="save(false)"
                     >{{ '保存配置' }}</el-button
                 >
@@ -511,7 +552,7 @@ import {
 } from '@/api/product/productManagement';
 import { findBusinessDepartment, type BusinessDepartmentOption } from '@/api/product/productManagement/business-departments';
 import { createProductConfig, toProductRequest } from '@/api/product/productManagement/mapper';
-import { findInvalidProtectionAmount } from '@/api/product/productManagement/validation';
+import { findInvalidCoveragePeriod, findInvalidProtectionAmount, productImageError } from '@/api/product/productManagement/validation';
 import { uploadProductFile } from '@/api/product/uploadImage';
 import type {
     AgreementConfigItem,
@@ -567,9 +608,14 @@ const saving = ref(false);
 const loading = ref(false);
 const loadFailed = ref(false);
 const mediaUploading = ref(false);
+const thumbnailUpload = shallowRef<Promise<string>>();
 const agreementUploading = ref(false);
 const documentSaving = ref(false);
 const documentLoading = ref(false);
+const thumbnailControlsDisabled = computed(() => loading.value || loadFailed.value || saving.value || Boolean(thumbnailUpload.value));
+const saveDisabled = computed(
+    () => loading.value || loadFailed.value || Boolean(thumbnailUpload.value) || mediaUploading.value || agreementUploading.value || documentSaving.value
+);
 let agreementUploadSequence = 0;
 const companyLoading = ref(false);
 const companyOptions = ref<InsuranceCompanyVO[]>([]);
@@ -588,6 +634,25 @@ const isProductFileForm = computed(() => agreementForm.configType === 'productFi
 const isCopy = computed(() => Boolean(route.query.copy));
 const PRODUCT_NAME_MAX_LENGTH = 50;
 const form = reactive<ProductConfig>(createProductConfig());
+const handleThumbnailChange = async ({ raw: file }: UploadFile) => {
+    if (!file || thumbnailControlsDisabled.value) return;
+    const message = productImageError(file);
+    if (message) {
+        proxy?.$modal.msgWarning(message);
+        return;
+    }
+    const uploadRoute = router.currentRoute.value;
+    const upload = uploadProductFile(file);
+    thumbnailUpload.value = upload;
+    try {
+        const logoUrl = await upload;
+        if (thumbnailUpload.value === upload && router.currentRoute.value === uploadRoute) form.logoUrl = logoUrl;
+    } catch (error) {
+        if (thumbnailUpload.value === upload && router.currentRoute.value === uploadRoute && error instanceof Error) proxy?.$modal.msgError(error.message);
+    } finally {
+        if (thumbnailUpload.value === upload) thumbnailUpload.value = undefined;
+    }
+};
 const selectedDepartmentId = computed({
     get: () => (form.businessDeptId == null ? undefined : String(form.businessDeptId)),
     set: (deptId) => {
@@ -608,6 +673,18 @@ const changeCompany = () => {
 const hasOrders = computed(() => form.hasOrders && !isCopy.value);
 const currentProduct = computed(() => form.products[productIndex.value]);
 const currentPlan = computed(() => currentProduct.value?.plans[planIndex.value]);
+const coverageRange = computed<[string, string] | null>({
+    get: (): [string, string] | null => {
+        const group = currentProduct.value;
+        return group?.guaranteeTimeBegin && group.guaranteeTimeEnd ? [group.guaranteeTimeBegin, group.guaranteeTimeEnd] : null;
+    },
+    set: (range) => {
+        const group = currentProduct.value;
+        if (!group) return;
+        group.guaranteeTimeBegin = range?.[0] || '';
+        group.guaranteeTimeEnd = range?.[1] || '';
+    }
+});
 const premiumDraft = ref<string>();
 const resetPremiumDraft = () => {
     premiumDraft.value = undefined;
@@ -753,8 +830,8 @@ const saveAgreementConfig = async () => {
             const previousDocIds = new Set(previousAgreements.map((agreement) => String(agreement.apiData?.docId ?? '')).filter(Boolean));
             const savedDocId = String(item.apiData?.docId ?? '');
             const isNewDocument = editingAgreementIndex.value < 0;
-            const documents = await listProductDocuments(form.productId);
-            form.agreements = documents.map((document) => {
+            const documents = await listProductDocuments(form.productId, item.configType === 'productFile' ? '3' : '2');
+            const reloaded = documents.map((document) => {
                 const docId = String(document.apiData?.docId ?? '');
                 const local = previousAgreements.find((agreement) => docId !== '' && String(agreement.apiData?.docId ?? '') === docId);
                 const isSavedDocument = isNewDocument
@@ -764,6 +841,7 @@ const saveAgreementConfig = async () => {
                 const links = isSavedDocument && item.links.length ? item.links : local?.links?.length ? local.links : document.links;
                 return { ...document, links };
             });
+            form.agreements = [...previousAgreements.filter((agreement) => agreement.configType !== item.configType), ...reloaded];
         } else if (editingAgreementIndex.value >= 0) form.agreements.splice(editingAgreementIndex.value, 1, item);
         else form.agreements.unshift({ ...item, id: Date.now() });
         agreementDialogVisible.value = false;
@@ -951,10 +1029,17 @@ const validateIntroConfig = () => {
     return '';
 };
 const save = async (draft: boolean) => {
-    if (saving.value || loading.value || loadFailed.value || mediaUploading.value || agreementUploading.value || documentSaving.value) return;
+    if (saving.value || saveDisabled.value) return;
     const isNew = form.productId == null;
-    // 完整保存及方案保存都校验，避免临时保存或已有订单时绕过金额检查。
-    if (draft || isNew || activeTab.value === 'plan') {
+    const savesPlans = draft || isNew || activeTab.value === 'plan';
+    if (savesPlans) {
+        const invalidPeriod = findInvalidCoveragePeriod(form.products);
+        if (invalidPeriod >= 0) {
+            activeTab.value = 'plan';
+            selectProduct(invalidPeriod);
+            proxy?.$modal.msgWarning('请选择有效的保障起止日期，结束日期不能早于开始日期');
+            return;
+        }
         const invalidAmount = findInvalidProtectionAmount(form.products);
         if (invalidAmount) {
             activeTab.value = 'plan';
@@ -991,17 +1076,26 @@ const save = async (draft: boolean) => {
         form.productId = productId;
         submitted = true;
         // 回读后端生成的子配置主键，避免下一次保存重复新增方案或字段。
-        const saved = await getProductConfig(productId);
+        const saved = await getProductConfig(productId, section);
         if (router.currentRoute.value !== saveRoute) return;
-        form.apiData = saved.apiData;
+        const unconfirmedCoverage = savesPlans && form.products.some((group, index) => {
+            if (group.guaranteeTimeBegin === undefined && group.guaranteeTimeEnd === undefined) return false;
+            const id = isNew ? undefined : group.apiData?.groupId;
+            const actual = id == null ? saved.products[index] : saved.products.find((item) => String(item.apiData?.groupId) === String(id));
+            return (actual?.guaranteeTimeBegin || '') !== (group.guaranteeTimeBegin || '')
+                || (actual?.guaranteeTimeEnd || '') !== (group.guaranteeTimeEnd || '');
+        });
+        form.apiData = { ...form.apiData, ...saved.apiData };
         if (draft || isNew) Object.assign(form, saved);
+        else if (section === 'basic') form.logoUrl = saved.logoUrl;
         else if (section === 'plan') form.products = saved.products;
         else if (section === 'fields') form.fieldGroups = saved.fieldGroups;
         else if (section === 'read') {
             form.forceRead = saved.forceRead;
             form.forceReadRule = saved.forceReadRule;
         } else if (section === 'agreement') form.agreements = saved.agreements;
-        proxy?.$modal.msgSuccess(draft ? '临时保存成功' : '配置保存成功');
+        if (unconfirmedCoverage) proxy?.$modal.msgWarning('配置已提交，保障期未能回读确认');
+        else proxy?.$modal.msgSuccess(draft ? '临时保存成功' : '配置保存成功');
         if (isNew) await router.replace({ name: 'ProductConfig', params: { id: String(productId) }, query: { tab: activeTab.value } });
     } catch (error) {
         if (router.currentRoute.value !== saveRoute) return;
@@ -1031,6 +1125,7 @@ const resetConfigurationState = () => {
     documentSaving.value = false;
     documentLoading.value = false;
     mediaUploading.value = false;
+    thumbnailUpload.value = undefined;
     saving.value = false;
 };
 const cancelConfiguration = () => {
@@ -1074,8 +1169,6 @@ const loadConfiguration = async () => {
         form.introductionMediaType = form.introductionMediaType === 'carousel' ? 'carousel' : 'video';
         form.introductionVideoUrl ||= '';
         form.introductionVideoName ||= '';
-        form.introductionVideoPoster ||= '';
-        form.introductionVideoPosterName ||= '';
         form.introductionVideoAutoplay ??= true;
         form.introductionVideoMuted ??= true;
         form.introductionCarouselImages ||= [];
@@ -1241,6 +1334,24 @@ onMounted(loadConfiguration);
 .product-info-grid :deep(.el-select) {
     width: 100%;
 }
+.product-thumbnail,
+.product-thumbnail-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+.product-thumbnail img {
+    width: 104px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 6px;
+}
+.product-thumbnail small {
+    display: block;
+    color: var(--el-text-color-secondary);
+    line-height: 1.5;
+}
 .block-title {
     display: flex;
     align-items: center;
@@ -1309,6 +1420,14 @@ onMounted(loadConfiguration);
     display: grid;
     grid-template-columns: 1.2fr 1.1fr 1.2fr 0.7fr;
     gap: 0 30px;
+}
+.coverage-period-field {
+    grid-column: 1 / -1;
+}
+.coverage-period-field :deep(.el-date-editor) {
+    flex: 0 1 320px;
+    min-width: 0;
+    max-width: 100%;
 }
 .scheme-tabs {
     margin: 2px 0 18px;

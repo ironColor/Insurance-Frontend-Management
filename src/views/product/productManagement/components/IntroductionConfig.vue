@@ -70,7 +70,7 @@
           <div v-if="model.introductionMediaType === 'video'" class="media-panel">
             <div v-if="model.introductionVideoUrl" class="video-resource">
               <div class="video-preview">
-                <video :src="model.introductionVideoUrl" :poster="model.introductionVideoPoster || undefined" controls preload="metadata"></video>
+                <video :src="model.introductionVideoUrl" :poster="model.logoUrl || undefined" controls preload="metadata"></video>
               </div>
               <div class="resource-meta">
                 <div>
@@ -104,24 +104,6 @@
               <div class="upload-title">点击或拖拽上传视频</div>
               <div class="upload-tip">支持 MP4、MOV、WebM，建议 16:9，文件不超过 100MB</div>
             </el-upload>
-
-            <div class="video-settings">
-              <div class="poster-field">
-                <div v-if="model.introductionVideoPoster" class="poster-preview">
-                  <img :src="model.introductionVideoPoster" alt="视频封面预览" />
-                </div>
-                <div class="poster-copy">
-                  <b>产品缩略图 <span>选填</span></b>
-                  <small>用于产品缩略图，同时在此处预览为视频封面，建议 16:9</small>
-                  <div class="poster-actions">
-                    <el-upload accept="image/jpeg,image/png,image/webp" :auto-upload="false" :show-file-list="false" :on-change="handlePosterChange">
-                      <el-button link type="primary">{{ model.introductionVideoPoster ? '更换封面' : '上传封面' }}</el-button>
-                    </el-upload>
-                    <el-button v-if="model.introductionVideoPoster" link type="danger" @click="removePoster">移除</el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
 
           <div v-else class="media-panel carousel-panel">
@@ -220,12 +202,12 @@ import { ArrowDown, ArrowUp, Delete, Picture, Plus, UploadFilled, VideoCamera } 
 import type { UploadFile } from 'element-plus';
 import { uploadProductFile } from '@/api/product/uploadImage';
 import type { IntroductionMediaType, ProductConfig } from '@/api/product/productManagement/types';
+import { productImageError } from '@/api/product/productManagement/validation';
 
 const model = defineModel<ProductConfig>({ required: true });
 const emit = defineEmits<{ uploading: [value: boolean] }>();
 const uploadCount = ref(0);
 let videoSequence = 0;
-let posterSequence = 0;
 watch(uploadCount, (count) => emit('uploading', count > 0), { flush: 'sync' });
 const upload = async (file: File) => {
   uploadCount.value += 1;
@@ -247,18 +229,6 @@ const mediaTypeLabel = computed(() => (model.value.introductionMediaType === 'vi
 
 const selectMediaType = (type: IntroductionMediaType) => {
   model.value.introductionMediaType = type;
-};
-
-const validateImage = (file: File) => {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    ElMessage.warning('图片格式不支持，请上传 JPG、PNG 或 WebP 图片');
-    return false;
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    ElMessage.warning('单张图片不能超过 5MB');
-    return false;
-  }
-  return true;
 };
 
 const handleVideoChange = async (uploadFile: UploadFile) => {
@@ -290,29 +260,14 @@ const removeVideo = () => {
   model.value.introductionVideoName = '';
 };
 
-const handlePosterChange = async (uploadFile: UploadFile) => {
-  const file = uploadFile.raw;
-  if (!file || !validateImage(file)) return;
-  const sequence = ++posterSequence;
-  try {
-    const url = await upload(file);
-    if (sequence !== posterSequence) return;
-    model.value.introductionVideoPoster = url;
-    model.value.introductionVideoPosterName = file.name;
-  } catch {
-    /* 请求拦截器负责显示上传错误。 */
-  }
-};
-
-const removePoster = () => {
-  posterSequence += 1;
-  model.value.introductionVideoPoster = '';
-  model.value.introductionVideoPosterName = '';
-};
-
 const handleCarouselImageChange = async (uploadFile: UploadFile) => {
   const file = uploadFile.raw;
-  if (!file || !validateImage(file)) return;
+  if (!file) return;
+  const message = productImageError(file);
+  if (message) {
+    ElMessage.warning(message);
+    return;
+  }
   if (model.value.introductionCarouselImages.length >= 8) {
     ElMessage.warning('轮播图片最多上传 8 张');
     return;
@@ -587,44 +542,12 @@ const removeImage = (index: number) => {
 }
 
 .resource-actions,
-.poster-actions,
 .image-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.video-settings {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(220px, 0.8fr);
-  gap: 14px;
-  margin-top: 14px;
-}
-
-.poster-field,
-.switch-settings {
-  padding: 14px;
-  border: 1px solid #e5ebf0;
-  border-radius: 9px;
-  background: #fff;
-}
-
-.poster-field {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-
-.poster-preview {
-  width: 104px;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  flex: 0 0 auto;
-  border-radius: 7px;
-  background: #eef2f5;
-}
-
-.poster-preview img,
 .carousel-item img {
   width: 100%;
   height: 100%;
@@ -632,40 +555,10 @@ const removeImage = (index: number) => {
   object-fit: cover;
 }
 
-.poster-copy {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-}
-
-.poster-copy b span {
-  color: #9aa4b0;
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.poster-copy small,
 .carousel-toolbar small,
 .image-meta small {
   color: #8b96a3;
   line-height: 1.4;
-}
-
-.switch-settings {
-  display: grid;
-  align-content: center;
-  gap: 12px;
-}
-
-.switch-settings label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: #4b5563;
-  font-size: 13px;
 }
 
 .carousel-toolbar,
@@ -765,7 +658,6 @@ const removeImage = (index: number) => {
   }
 
   .media-mode-grid,
-  .video-settings,
   .service-form {
     grid-template-columns: 1fr;
   }

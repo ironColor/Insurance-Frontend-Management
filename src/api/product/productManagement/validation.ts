@@ -1,4 +1,17 @@
+import { coverageDate } from '@/utils/coverage-period';
 import type { ProductItem } from './types';
+
+export const productImageError = (file: Pick<File, 'type' | 'size'>): string => {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return '图片格式不支持，请上传 JPG、PNG 或 WebP 图片';
+  if (file.size > 5 * 1024 * 1024) return '单张图片不能超过 5MB';
+  return '';
+};
+
+export const findInvalidCoveragePeriod = (products: ProductItem[]): number =>
+  products.findIndex(({ guaranteeTimeBegin: start, guaranteeTimeEnd: end }) => {
+    if (!start && !end) return false;
+    return !start || !end || coverageDate(start) !== start || coverageDate(end) !== end || start > end;
+  });
 
 /** 保障金额允许带单位的展示文本，但不能为空或填写零金额。 */
 export const isValidProtectionAmount = (amount: string | null | undefined): boolean => {

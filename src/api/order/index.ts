@@ -1,4 +1,5 @@
 import request from '@/utils/request';
+import { getProductBlocks } from '@/api/product/productManagement';
 import { orderColumns, orderFilters, requireProductId, validateExport, type OrderExport } from './contract';
 import type { OrderId, OrderPageResult, OrderQuery, OrderStatistics, OrderVO } from './types';
 const base = '/product/product';
@@ -9,11 +10,7 @@ export const listOrders = async (query: OrderQuery): Promise<OrderPageResult> =>
     params: { ...params, pageNum: query.pageNum, pageSize: query.pageSize }
   });
   const rows = response.rows || [];
-  let blocks: unknown = [];
-  if (!rows.length) {
-    const product = await request<{ blockConfigList?: unknown }>({ url: `${base}/${params.productId}`, method: 'get' });
-    blocks = product.data?.blockConfigList || [];
-  }
+  const blocks = rows.length ? [] : await getProductBlocks(params.productId);
   return { rows, total: response.total || 0, columns: orderColumns(rows, blocks) };
 };
 export const getOrderStatistics = async (productId: OrderId): Promise<OrderStatistics> => {

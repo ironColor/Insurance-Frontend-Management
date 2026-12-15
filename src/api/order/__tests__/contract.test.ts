@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { orderColumns, orderFieldValue, orderSections, requireProductId, orderFilters, validateExport, safeRecordValue, displayAmount, statusText, refundStatusDefaults } from '../contract';
+import { orderColumns, orderCoveragePeriods, orderFieldValue, orderSections, requireProductId, orderFilters, validateExport, safeRecordValue, displayAmount, statusText, refundStatusDefaults } from '../contract';
 vi.mock('@/utils/request', () => ({ default: vi.fn() }));
 import request from '@/utils/request';
 import { listOrders, getOrderStatistics, getOrder, exportOrders } from '../index';
@@ -16,6 +16,19 @@ const zip = (names: string[], type = 'application/octet-stream') => {
   return new Blob([local, ...entries, end], { type });
 };
 beforeEach(() => mock.mockReset());
+it('订单详情优先按方案组展示下单时的保障期，旧订单继续使用保单日期', () => {
+  const policy = { policyEffectiveDate: '2026-01-01', policyExpiryDate: '2026-12-31' };
+  const orderData = JSON.stringify({ planGroupList: [
+    { groupName: '附加险', sort: 2, guaranteeTimeBegin: '2027-02-01', guaranteeTimeEnd: '2027-03-01' },
+    { groupName: '主险', sort: 1, guaranteeTimeBegin: '2027-01-01T00:00:00+08:00', guaranteeTimeEnd: '2027-12-31' }
+  ] });
+  expect(orderCoveragePeriods({ ...policy, orderData })).toEqual([
+    { name: '主险', period: '2027-01-01 至 2027-12-31' },
+    { name: '附加险', period: '2027-02-01 至 2027-03-01' }
+  ]);
+  expect(orderCoveragePeriods({ ...policy, orderData: row.orderData })).toEqual([{ name: '', period: '2026-01-01 至 2026-12-31' }]);
+  expect(orderCoveragePeriods({ orderData: row.orderData })).toEqual([]);
+});
 describe('订单姓名查询', () => {
   it('列表和导出通过 orderData 传递姓名，统计仍仅使用产品 ID', async () => {
     const query = { productId: id, pageNum: 2, pageSize: 10, orderData: '  模拟学生  ' };
@@ -116,12 +129,12 @@ describe('order contract', () => {
     expect(statusText('SUCCESS', refundStatusDefaults)).toBe('退款成功');
     expect(statusText('2', refundStatusDefaults)).toBe('未知（2）');
   });
-  it('empty orders fetch raw product blockConfigList, populated orders do not', async () => {
-    mock.mockResolvedValueOnce({ rows: [], total: 0 } as any).mockResolvedValueOnce({ data: { blockConfigList: [{ blockName: '被保险人', fieldConfigList: JSON.parse(fieldData) }] } } as any);
+  it('没有订单时按投保配置接口补齐表头，有订单时读取订单快照', async () => {
+    mock.mockResolvedValueOnce({ rows: [], total: 0 } as any).mockResolvedValueOnce({ data: [{ blockName: '被保险人', fieldConfigList: JSON.parse(fieldData) }] } as any);
     expect((await listOrders({ productId: id, pageNum: 1, pageSize: 10 })).columns).toEqual([
       { name: 'studentName', label: '学生姓名', groupLabel: '被保险人' }
     ]);
-    expect(mock.mock.calls[1][0].url).toBe(`/product/product/${id}`);
+    expect(mock.mock.calls[1][0].url).toBe(`/product/product/${id}/block`);
     mock.mockReset(); mock.mockResolvedValueOnce({ rows: [row], total: 1 } as any);
     expect((await listOrders({ productId: id, pageNum: 1, pageSize: 10 })).columns).toHaveLength(1);
     expect(mock).toHaveBeenCalledTimes(1);

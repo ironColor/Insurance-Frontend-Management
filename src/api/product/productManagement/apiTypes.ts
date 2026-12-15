@@ -39,6 +39,8 @@ export interface ApiPlanGroup {
   insCompanyId?: ProductId;
   insCompanyName?: string;
   groupDesc?: string;
+  guaranteeTimeBegin?: string | null;
+  guaranteeTimeEnd?: string | null;
   sort?: number;
   required?: string;
   visible?: string;
