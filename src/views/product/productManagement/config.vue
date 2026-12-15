@@ -552,6 +552,7 @@ import {
 } from '@/api/product/productManagement';
 import { findBusinessDepartment, type BusinessDepartmentOption } from '@/api/product/productManagement/business-departments';
 import { createProductConfig, toProductRequest } from '@/api/product/productManagement/mapper';
+import { findUnconfirmedCoverageGroup } from '@/api/product/productManagement/coverage';
 import { findInvalidCoveragePeriod, findInvalidProtectionAmount, productImageError } from '@/api/product/productManagement/validation';
 import { uploadProductFile } from '@/api/product/uploadImage';
 import type {
@@ -1078,13 +1079,8 @@ const save = async (draft: boolean) => {
         // 回读后端生成的子配置主键，避免下一次保存重复新增方案或字段。
         const saved = await getProductConfig(productId, section);
         if (router.currentRoute.value !== saveRoute) return;
-        const unconfirmedCoverage = savesPlans && form.products.some((group, index) => {
-            if (group.guaranteeTimeBegin === undefined && group.guaranteeTimeEnd === undefined) return false;
-            const id = isNew ? undefined : group.apiData?.groupId;
-            const actual = id == null ? saved.products[index] : saved.products.find((item) => String(item.apiData?.groupId) === String(id));
-            return (actual?.guaranteeTimeBegin || '') !== (group.guaranteeTimeBegin || '')
-                || (actual?.guaranteeTimeEnd || '') !== (group.guaranteeTimeEnd || '');
-        });
+        // 后端可能替换方案组主键，回读校验按旧主键找不到时需回退到相同位置匹配。
+        const unconfirmedCoverage = savesPlans && findUnconfirmedCoverageGroup(form.products, saved.products, isNew) >= 0;
         form.apiData = { ...form.apiData, ...saved.apiData };
         if (draft || isNew) Object.assign(form, saved);
         else if (section === 'basic') form.logoUrl = saved.logoUrl;

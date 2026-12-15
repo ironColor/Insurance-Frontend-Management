@@ -164,7 +164,8 @@ export const toProductConfig = (item: ApiProduct): ProductConfig => {
       requireScroll: styles.includes('1'),
       requireDuration: styles.includes('2'),
       sort: doc.sort || 1,
-      important: doc.isForceRead === '0'
+      // 重要提示只由 readStyle 3 标识，与 isForceRead 无关。
+      important: styles.includes('3')
     };
   });
   const readRule = config.forceRead.find((doc) => !doc.important);
@@ -305,7 +306,8 @@ export const toProductRequest = (config: ProductConfig): ApiProduct => {
       name: doc.title,
       contentType: '1',
       contentText: doc.content,
-      isForceRead: flag(!doc.important),
+      // isForceRead 与重要提示无关，保留原值。
+      isForceRead: doc.apiData?.isForceRead ?? '1',
       readStyle: doc.important ? '3' : [doc.requireScroll ? '1' : '', doc.requireDuration ? '2' : ''].filter(Boolean).join(','),
       readSeconds: doc.requireDuration ? doc.seconds : 0,
       visible: flag(doc.enabled),
