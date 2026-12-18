@@ -170,6 +170,7 @@
 
 <script setup lang="ts">
 import { Bottom, Delete, InfoFilled, Plus, Top } from '@element-plus/icons-vue';
+import { createFieldConfigId, createFieldGroup, createInsuredField } from '@/api/product/productManagement/fieldDefaults';
 import type { FieldGroup, InsuredField, ProductDictionaries } from '@/api/product/productManagement/types';
 
 const props = defineProps<{ disabled?: boolean; dictionaries: ProductDictionaries }>();
@@ -184,18 +185,6 @@ const optionField = ref<InsuredField>();
 const previousBusinessRuleValues = new WeakMap<InsuredField, string[]>();
 
 const supportsOptions = (field: InsuredField) => /单选|多选|下拉/.test(fieldTypes.value.find((item) => item.value === field.type)?.label || '');
-const createId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-const createField = (sort: number): InsuredField => ({
-  id: createId(),
-  name: '',
-  type: fieldTypes.value.find((item) => item.label === '文本')?.value || fieldTypes.value[0]?.value || '',
-  placeholder: '',
-  required: false,
-  sort,
-  options: [],
-  formatRule: formatRules.value.find((item) => item.label === '无')?.value || '',
-  businessRules: []
-});
 const normalizeSort = (group: FieldGroup) => group.fields.forEach((field, index) => (field.sort = index + 1));
 const changeFieldType = (field: InsuredField) => {
   if (!supportsOptions(field)) field.options = [];
@@ -212,7 +201,7 @@ const changeBusinessRules = (field: InsuredField) => {
   previousBusinessRuleValues.set(field, [...field.businessRules]);
 };
 const addField = (group: FieldGroup) => {
-  group.fields.push(createField(group.fields.length + 1));
+  group.fields.push(createInsuredField(group.fields.length + 1, props.dictionaries));
 };
 const removeField = (groupIndex: number, fieldIndex: number) => {
   const group = groups.value[groupIndex];
@@ -256,7 +245,7 @@ const removeGroup = async (index: number) => {
   }
 };
 const addGroup = () => {
-  groups.value.push({ id: createId(), name: `新分类${groups.value.length + 1}`, fields: [createField(1)] });
+  groups.value.push(createFieldGroup(groups.value.length + 1, props.dictionaries));
 };
 const openOptionDialog = (field: InsuredField) => {
   optionField.value = field;
@@ -290,9 +279,9 @@ watch(
   groups,
   (value) => {
     value.forEach((group) => {
-      group.id ||= createId();
+      group.id ||= createFieldConfigId();
       group.fields.forEach((field, index) => {
-        field.id ||= createId();
+        field.id ||= createFieldConfigId();
         field.sort ||= index + 1;
         field.options ||= [];
         field.formatRule ||= formatRules.value.find((item) => item.label === '无')?.value || '';

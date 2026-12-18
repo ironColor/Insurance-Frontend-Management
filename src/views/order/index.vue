@@ -31,8 +31,15 @@
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <el-table v-loading="loading" :data="orders" row-key="orderId">
         <el-table-column prop="orderNo" label="订单编号" min-width="220" />
-        <el-table-column v-for="field in columns" :key="field.name" :label="field.groupLabel ? `${field.groupLabel} · ${field.label}` : field.label" min-width="160">
-          <template #default="{ row }">{{ orderFieldValue(row, field.name) }}</template>
+        <el-table-column
+          v-for="field in tableColumns"
+          :key="field.name"
+          :label="field.groupLabel ? `${field.groupLabel} · ${field.label}` : field.label"
+          :min-width="field.isIdentityNumber ? 200 : 160"
+        >
+          <template #default="{ row }">
+            <span :class="{ 'identity-number': field.isIdentityNumber }">{{ orderFieldValue(row, field.name) }}</span>
+          </template>
         </el-table-column>
         <el-table-column prop="businessDeptName" label="业务归属" min-width="130" />
         <el-table-column prop="productCode" label="产品编码" min-width="130" />
@@ -50,13 +57,32 @@
       <div v-loading="detailLoading">
         <el-alert v-if="detailError" :title="detailError" type="error" :closable="false" />
         <template v-if="selected">
+          <h3>订单信息</h3>
           <el-descriptions :column="1" border>
-            <el-descriptions-item v-for="item in detailFields" :key="item.key" :label="item.label">{{ selected[item.key] ?? '未知' }}</el-descriptions-item>
-            <el-descriptions-item v-for="({ name, period }, index) in selectedCoverage" :key="index" :label="name ? `${name}保障期` : '保障期'">
-              {{ period }}
-            </el-descriptions-item>
-            <el-descriptions-item v-for="(options, key) in dictionaries" :key="key" :label="statusLabels[key]">{{ statusText(selected[key], options) }}</el-descriptions-item>
+            <el-descriptions-item label="订单ID">{{ selected.orderId }}</el-descriptions-item>
+            <el-descriptions-item label="订单编号">{{ selected.orderNo ?? '未知' }}</el-descriptions-item>
+            <el-descriptions-item label="订单状态">{{ statusText(selected.orderStatus, dictionaries.orderStatus) }}</el-descriptions-item>
+            <el-descriptions-item label="创建时间">{{ selected.createTime ?? '未知' }}</el-descriptions-item>
           </el-descriptions>
+          <h3>产品信息</h3>
+          <el-descriptions :column="1" border>
+            <el-descriptions-item label="产品名称">{{ selected.productName ?? '未知' }}</el-descriptions-item>
+            <el-descriptions-item label="业务归属">{{ selected.businessDeptName ?? '未知' }}</el-descriptions-item>
+            <el-descriptions-item label="保费总额（元）">{{ displayAmount(selected.totalAmount) }}</el-descriptions-item>
+            <el-descriptions-item v-if="!selectedProductGroups.some((group) => group.period)" label="保障期">
+              {{ selectedCoverage[0]?.period || '未知' }}
+            </el-descriptions-item>
+          </el-descriptions>
+          <section v-for="(group, index) in selectedProductGroups" :key="index">
+            <h4>{{ group.name || `产品 ${index + 1}` }}</h4>
+            <el-descriptions :column="1" border>
+              <el-descriptions-item label="保障期">{{ group.period || '未知' }}</el-descriptions-item>
+              <el-descriptions-item v-for="(plan, planIndex) in group.plans" :key="planIndex" label="产品方案">
+                {{ plan.name || '未知' }} · 保费 {{ plan.premium === '—' ? '未知' : `${plan.premium} 元` }}
+              </el-descriptions-item>
+              <el-descriptions-item v-if="!group.plans.length" label="产品方案">未知</el-descriptions-item>
+            </el-descriptions>
+          </section>
           <h3>投保信息</h3>
           <el-empty v-if="!selectedSections.length" description="暂无有效投保信息" />
           <section v-for="(section, index) in selectedSections" :key="index">
@@ -67,6 +93,9 @@
           </section>
           <h3>支付记录</h3>
           <el-descriptions :column="1" border>
+            <el-descriptions-item label="支付状态">{{ statusText(selected.payStatus, dictionaries.payStatus) }}</el-descriptions-item>
+            <el-descriptions-item label="支付金额（元）">{{ displayAmount(selected.payAmount) }}</el-descriptions-item>
+            <el-descriptions-item label="优惠金额（元）">{{ displayAmount(selected.discountAmount) }}</el-descriptions-item>
             <el-descriptions-item v-for="item in paymentFields" :key="item.key" :label="item.label">{{ safeRecordValue(selected.pay, item.key) }}</el-descriptions-item>
           </el-descriptions>
           <template v-if="selected.refundList?.length && (selected.orderStatus === 'REFUNDING' || selected.orderStatus === 'REFUNDED')">
@@ -90,7 +119,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import FileSaver from 'file-saver';
 import { listOrders, getOrderStatistics, getOrder, exportOrders } from '@/api/order';
-import { displayAmount, statusText, orderCoveragePeriods, orderSections, orderFieldValue, safeRecordValue, refundStatusDefaults, type OrderField } from '@/api/order/contract';
+import { displayAmount, statusText, orderCoveragePeriods, orderProductGroups, orderSections, orderFieldValue, safeRecordValue, refundStatusDefaults, type OrderField } from '@/api/order/contract';
 import { getDicts } from '@/api/system/dict/data';
 import type { OrderQuery, OrderStatistics, OrderVO } from '@/api/order/types';
 const route = useRoute();
@@ -101,6 +130,10 @@ const dateRange = ref<string[]>([]);
 const orders = ref<OrderVO[]>([]);
 const total = ref(0);
 const columns = ref<OrderField[]>([]);
+const tableColumns = computed(() => columns.value.map((field) => ({
+  ...field,
+  isIdentityNumber: field.label.includes('身份证')
+})));
 const statistics = ref<OrderStatistics>({});
 const loading = ref(false);
 const exporting = ref(false);
@@ -109,13 +142,13 @@ const drawerVisible = ref(false);
 const detailLoading = ref(false);
 const detailError = ref('');
 const selected = ref<OrderVO>();
+const selectedProductGroups = computed(() => orderProductGroups(selected.value?.orderData));
 const selectedCoverage = computed(() => selected.value ? orderCoveragePeriods(selected.value) : []);
 const detailFieldLabels = ref<OrderField[]>([]);
 const selectedSections = computed(() => selected.value ? orderSections(selected.value, detailFieldLabels.value) : []);
 let sequence = 0;
 let detailSequence = 0;
 const dictionaries = reactive<Record<'payStatus' | 'orderStatus', {label: string; value: string}[]>>({ payStatus: [], orderStatus: [] });
-const statusLabels = { payStatus: '支付状态', orderStatus: '订单状态' };
 // Never expose gateway requests, responses or callback payloads.
 const paymentFields = [{key: 'paymentNo', label: '支付编号'}, {key: 'payChannelName', label: '渠道名称'}, {key: 'transactionId', label: '第三方交易号'}, {key: 'payAmount', label: '金额（元）'}, {key: 'payTime', label: '支付时间'}];
 const refundFields = [{key: 'refundNo', label: '退款编号'}, {key: 'transactionId', label: '第三方退款交易号'}, {key: 'refundAmount', label: '退款金额（元）'}, {key: 'refundTime', label: '退款时间'}];
@@ -125,25 +158,29 @@ const statisticFields: {key: keyof OrderStatistics; label: string}[] = [
   { key: 'refundNum', label: '已退款' }, { key: 'payAmount', label: '已支付金额（元）' },
   { key: 'refundAmount', label: '已退款金额（元）' }
 ];
-const detailFields: {key: keyof OrderVO; label: string}[] = [
-  {key: 'orderId', label: '订单ID'}, {key: 'orderNo', label: '订单编号'}, {key: 'productTitle', label: '产品标题'},
-  {key: 'productName', label: '产品名称'}, {key: 'businessDeptName', label: '业务归属'},
-  {key: 'totalAmount', label: '总金额（元）'}, {key: 'payAmount', label: '支付金额（元）'}, {key: 'discountAmount', label: '优惠金额（元）'},
-
-  {key: 'createTime', label: '创建时间'}, {key: 'payTime', label: '支付时间'}, {key: 'expireTime', label: '过期时间'}, {key: 'remark', label: '备注'}
-];
 const snapshot = (): OrderQuery => ({ ...query, productId: productId.value, beginCreateTime: dateRange.value?.[0], endCreateTime: dateRange.value?.[1] });
 const message = (e: unknown) => e instanceof Error ? e.message : '请求失败，请重试';
 const load = async () => {
   const current = ++sequence;
-  orders.value = []; columns.value = []; total.value = 0; statistics.value = {}; error.value = '';
-  if (!productId.value) { loading.value = false; return; }
+  error.value = '';
+  if (!productId.value) {
+    orders.value = []; columns.value = []; total.value = 0; statistics.value = {};
+    loading.value = false;
+    return;
+  }
   loading.value = true;
   const params = snapshot();
   const [list, stats] = await Promise.allSettled([listOrders(params), getOrderStatistics(params.productId)]);
   if (current !== sequence) return;
-  if (list.status === 'fulfilled') { orders.value = list.value.rows; columns.value = list.value.columns; total.value = list.value.total; }
-  else error.value = message(list.reason);
+  if (list.status === 'fulfilled') {
+    orders.value = list.value.rows;
+    columns.value = list.value.columns;
+    total.value = list.value.total;
+  } else {
+    orders.value = [];
+    columns.value = [];
+    error.value = message(list.reason);
+  }
   if (stats.status === 'fulfilled') statistics.value = stats.value;
   else error.value = [error.value, '统计加载失败'].filter(Boolean).join('；');
   loading.value = false;
@@ -167,7 +204,17 @@ const download = async () => {
   catch (e) { ElMessage.error(message(e)); }
   finally { exporting.value = false; }
 };
-watch(productId, () => { detailSequence++; drawerVisible.value = false; selected.value = undefined; reset(); }, { immediate: true });
+watch(productId, () => {
+  detailSequence++;
+  drawerVisible.value = false;
+  selected.value = undefined;
+  query.pageNum = 1;
+  orders.value = [];
+  columns.value = [];
+  total.value = 0;
+  statistics.value = {};
+  reset();
+}, { immediate: true });
 onMounted(async () => {
   void getDicts('pay_refund_status').then((result) => {
     const options = (result.data || []).filter((item) => /^[A-Z_]+$/.test(String(item.dictValue))).map((item) => ({ label: item.dictLabel, value: String(item.dictValue) }));
@@ -181,6 +228,7 @@ onMounted(async () => {
 });
 </script>
 <style scoped>
+.identity-number { white-space: nowrap; }
 .order-filters { display: flex; flex-wrap: wrap; gap: 16px 24px; margin-bottom: 18px; }
 .order-filters :deep(.el-form-item) { margin: 0; max-width: 100%; }
 .order-filters :deep(.el-form-item__label) { flex-shrink: 0; white-space: nowrap; }

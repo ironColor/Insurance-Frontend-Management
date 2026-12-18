@@ -34,7 +34,7 @@ export const createProductConfig = (): ProductConfig => ({
   name: '',
   code: '',
   businessUnit: '',
-  status: '0',
+  status: '1',
   subtitle: '',
   logoUrl: '',
   products: [],
@@ -210,7 +210,7 @@ export const toProductRequest = (config: ProductConfig): ApiProduct => {
     productDesc: config.subtitle || '<p><br></p>',
     insCompanyId: config.products.find((group) => group.type === '主险')?.companyId ?? source.insCompanyId,
     insCompanyName: config.products.find((group) => group.type === '主险')?.companyName ?? source.insCompanyName,
-    status: config.status || '0',
+    status: isNew ? '1' : config.status || '0',
     logoUrl: config.logoUrl,
     media: {
       ...identity(source.media, 'id', 'productId'),

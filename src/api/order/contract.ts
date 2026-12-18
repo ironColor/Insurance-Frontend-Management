@@ -43,12 +43,20 @@ const orderBlocks = (orderData: unknown) => {
 };
 const blockName = (block: Record<string, unknown>) => typeof block.blockName === 'string' ? block.blockName.trim() : '';
 
+export const orderProductGroups = (orderData: unknown) => {
+  const data = parse(orderData);
+  return record(data) ? sortedBlocks(data.planGroupList).map((group) => ({
+    name: typeof group.groupName === 'string' ? group.groupName.trim() : '',
+    period: coveragePeriod(group.guaranteeTimeBegin, group.guaranteeTimeEnd),
+    plans: sortedBlocks(group.planList).map((plan) => ({
+      name: typeof plan.planName === 'string' ? plan.planName.trim() : '',
+      premium: safeRecordValue(plan, plan.price == null ? 'premium' : 'price')
+    }))
+  })) : [];
+};
+
 export const orderCoveragePeriods = (order: Pick<OrderVO, 'orderData' | 'policyEffectiveDate' | 'policyExpiryDate'>) => {
-  const data = parse(order.orderData);
-  const periods = record(data) ? sortedBlocks(data.planGroupList).flatMap((group) => {
-    const period = coveragePeriod(group.guaranteeTimeBegin, group.guaranteeTimeEnd);
-    return period ? [{ name: typeof group.groupName === 'string' ? group.groupName.trim() : '', period }] : [];
-  }) : [];
+  const periods = orderProductGroups(order.orderData).flatMap(({ name, period }) => period ? [{ name, period }] : []);
   if (periods.length) return periods;
   const period = coveragePeriod(order.policyEffectiveDate, order.policyExpiryDate);
   return period ? [{ name: '', period }] : [];

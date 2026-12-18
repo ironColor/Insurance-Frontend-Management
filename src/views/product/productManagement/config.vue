@@ -112,7 +112,7 @@
                             <span class="number-dot">{{ index + 1 }}</span
                             >{{ product.name || `产品${index + 1}` }}<el-icon v-if="!hasOrders" @click.stop="removeProduct(index)"><Close /></el-icon>
                         </button>
-                        <button v-if="!hasOrders" class="add-tab" @click="addProduct">＋ 添加产品</button>
+                        <button v-if="!hasOrders" class="add-tab" @click="addProduct()">＋ 添加产品</button>
                     </div>
 
                     <template v-if="currentProduct">
@@ -471,7 +471,11 @@
                                     </el-upload>
                                 </el-form-item>
                                 <el-form-item v-else :label="isProductFileForm ? '文件内容' : '协议内容'" required class="agreement-editor-item">
-                                    <Editor v-model="agreementForm.content" :min-height="isProductFileForm ? 250 : 320" />
+                                    <Editor
+                                        v-model="agreementForm.content"
+                                        :min-height="isProductFileForm ? 250 : 320"
+                                        :table-paste="isProductFileForm"
+                                    />
                                 </el-form-item>
 
                                 <div v-if="isProductFileForm" class="agreement-form-grid agreement-meta-grid">
@@ -551,6 +555,7 @@ import {
     saveProductDocument
 } from '@/api/product/productManagement';
 import { findBusinessDepartment, type BusinessDepartmentOption } from '@/api/product/productManagement/business-departments';
+import { createFieldGroup } from '@/api/product/productManagement/fieldDefaults';
 import { createProductConfig, toProductRequest } from '@/api/product/productManagement/mapper';
 import { findUnconfirmedCoverageGroup } from '@/api/product/productManagement/coverage';
 import { findInvalidCoveragePeriod, findInvalidProtectionAmount, productImageError } from '@/api/product/productManagement/validation';
@@ -906,9 +911,9 @@ const selectProduct = (index: number) => {
     productIndex.value = index;
     planIndex.value = 0;
 };
-const addProduct = () => {
+const addProduct = (name = `新产品${form.products.length + 1}`) => {
     if (hasOrders.value) return;
-    form.products.push({ name: `新产品${form.products.length + 1}`, type: '', companyId: undefined, required: false, plans: [] });
+    form.products.push({ name, type: '', companyId: undefined, required: false, plans: [] });
     selectProduct(form.products.length - 1);
 };
 const removeProduct = (index: number) => {
@@ -1000,10 +1005,8 @@ const validateBasicConfig = () => {
     return '';
 };
 const validatePlanConfig = () => {
-    const basicMessage = validateBasicConfig();
-    if (basicMessage) return basicMessage;
     if (!form.products.length) return '请至少添加一个产品';
-    const invalidProductIndex = form.products.findIndex((product) => !product.name || !product.type || !product.companyId);
+    const invalidProductIndex = form.products.findIndex((product) => !product.name.trim() || !product.type || !product.companyId);
     if (invalidProductIndex >= 0) {
         selectProduct(invalidProductIndex);
         return `请完整填写第 ${invalidProductIndex + 1} 个产品的信息`;
@@ -1014,7 +1017,7 @@ const validatePlanConfig = () => {
         return `请为第 ${emptyPlanProductIndex + 1} 个产品至少添加一个方案`;
     }
     for (let productOffset = 0; productOffset < form.products.length; productOffset += 1) {
-        const invalidPlanIndex = form.products[productOffset].plans.findIndex((plan) => !plan.name);
+        const invalidPlanIndex = form.products[productOffset].plans.findIndex((plan) => !plan.name.trim());
         if (invalidPlanIndex >= 0) {
             selectProduct(productOffset);
             planIndex.value = invalidPlanIndex;
@@ -1029,43 +1032,48 @@ const validateIntroConfig = () => {
     if (form.introductionMediaType === 'carousel' && !form.introductionCarouselImages.length) return '请至少添加一张轮播图片';
     return '';
 };
+const validateReadConfig = () => {
+    const invalidIndex = form.forceRead.findIndex((item) => item.enabled && (!item.title.trim() || !hasEditorContent(item.content)));
+    return invalidIndex >= 0 ? `请完善第 ${invalidIndex + 1} 项阅读内容的标题和正文` : '';
+};
+const validatePlanValues = () => {
+    const invalidPeriod = findInvalidCoveragePeriod(form.products);
+    if (invalidPeriod >= 0) {
+        selectProduct(invalidPeriod);
+        return '请选择有效的保障起止日期，结束日期不能早于开始日期';
+    }
+    const invalidAmount = findInvalidProtectionAmount(form.products);
+    if (invalidAmount) {
+        selectProduct(invalidAmount.productIndex);
+        planIndex.value = invalidAmount.planIndex;
+        return invalidAmount.message;
+    }
+    return '';
+};
+const validateBeforeSave = (draft: boolean) => {
+    const validators: [ProductConfigTab, () => string][] = [['basic', validateBasicConfig]];
+    if (!draft && !hasOrders.value) validators.push(['plan', validatePlanConfig]);
+    validators.push(['plan', validatePlanValues]);
+    if (!draft) {
+        validators.push(['intro', validateIntroConfig]);
+        if (!hasOrders.value) validators.push(['fields', validateFieldsConfig]);
+        validators.push(['read', validateReadConfig]);
+    }
+    for (const [tab, validate] of validators) {
+        const message = validate();
+        if (message) {
+            activeTab.value = tab;
+            proxy?.$modal.msgWarning(message);
+            return false;
+        }
+    }
+    return true;
+};
 const save = async (draft: boolean) => {
     if (saving.value || saveDisabled.value) return;
+    if (!validateBeforeSave(draft)) return;
     const isNew = form.productId == null;
     const savesPlans = draft || isNew || activeTab.value === 'plan';
-    if (savesPlans) {
-        const invalidPeriod = findInvalidCoveragePeriod(form.products);
-        if (invalidPeriod >= 0) {
-            activeTab.value = 'plan';
-            selectProduct(invalidPeriod);
-            proxy?.$modal.msgWarning('请选择有效的保障起止日期，结束日期不能早于开始日期');
-            return;
-        }
-        const invalidAmount = findInvalidProtectionAmount(form.products);
-        if (invalidAmount) {
-            activeTab.value = 'plan';
-            selectProduct(invalidAmount.productIndex);
-            planIndex.value = invalidAmount.planIndex;
-            proxy?.$modal.msgWarning(invalidAmount.message);
-            return;
-        }
-    }
-    const message =
-        validateBasicConfig() ||
-        (draft || hasOrders.value
-            ? ''
-            : activeTab.value === 'plan'
-              ? validatePlanConfig()
-              : activeTab.value === 'intro'
-                ? validateIntroConfig()
-                : activeTab.value === 'fields'
-                  ? validateFieldsConfig()
-                  : '');
-    if (message) {
-        proxy?.$modal.msgWarning(message);
-        if (validateBasicConfig()) activeTab.value = 'basic';
-        return;
-    }
     saving.value = true;
     // 两个文档页签共用同一个保存接口，提交完整文档列表。
     const section = draft || isNew ? 'all' : activeTab.value === 'productFile' ? 'agreement' : activeTab.value;
@@ -1150,6 +1158,10 @@ const loadConfiguration = async () => {
             return;
         }
         Object.assign(form, configResult.value);
+        if (!sourceId) {
+            addProduct('新产品');
+            form.fieldGroups.push(createFieldGroup(1, dictionaries));
+        }
         form.products.forEach((product) => {
             if (product.companyId != null && !companyOptions.value.some((company) => company.companyId === product.companyId)) {
                 companyOptions.value.push({
@@ -1224,7 +1236,7 @@ const loadConfiguration = async () => {
             form.code = '';
             form.businessUnit = '';
             form.businessDeptId = undefined;
-            form.status = '0';
+            form.status = '1';
         }
     } finally {
         loading.value = false;

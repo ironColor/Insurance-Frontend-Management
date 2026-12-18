@@ -19,13 +19,13 @@
         </span>
       </router-link>
     </scroll-pane>
-    <ul v-show="visible" :style="{ left: left + 'px', top: top + 'px' }" class="contextmenu">
+    <ul v-if="visible && selectedTag" :style="{ left: left + 'px', top: top + 'px' }" class="contextmenu">
       <li @click="refreshSelectedTag(selectedTag)"><refresh-right style="width: 1em; height: 1em" /> 刷新页面</li>
       <li v-if="!isAffix(selectedTag)" @click="closeSelectedTag(selectedTag)"><close style="width: 1em; height: 1em" /> 关闭当前</li>
       <li @click="closeOthersTags"><circle-close style="width: 1em; height: 1em" /> 关闭其他</li>
       <li v-if="!isFirstView()" @click="closeLeftTags"><back style="width: 1em; height: 1em" /> 关闭左侧</li>
       <li v-if="!isLastView()" @click="closeRightTags"><right style="width: 1em; height: 1em" /> 关闭右侧</li>
-      <li @click="closeAllTags(selectedTag)"><circle-close style="width: 1em; height: 1em" /> 全部关闭</li>
+      <li @click="closeAllTags"><circle-close style="width: 1em; height: 1em" /> 全部关闭</li>
     </ul>
   </div>
 </template>
@@ -79,13 +79,7 @@ const activeStyle = (tag: RouteLocationNormalized) => {
 const isAffix = (tag: RouteLocationNormalized) => {
   return tag?.meta && tag?.meta?.affix;
 };
-const isFirstView = () => {
-  try {
-    return selectedTag.value.fullPath === '/index' || selectedTag.value.fullPath === visitedViews.value[1].fullPath;
-  } catch (err) {
-    return false;
-  }
-};
+const isFirstView = () => selectedTag.value.fullPath === visitedViews.value[0]?.fullPath;
 const isLastView = () => {
   try {
     return selectedTag.value.fullPath === visitedViews.value[visitedViews.value.length - 1].fullPath;
@@ -161,7 +155,7 @@ const refreshSelectedTag = (view: RouteLocationNormalized) => {
 const closeSelectedTag = (view: RouteLocationNormalized) => {
   proxy?.$tab.closePage(view).then(({ visitedViews }: any) => {
     if (isActive(view)) {
-      toLastView(visitedViews, view);
+      toLastView(visitedViews);
     }
   });
 };
@@ -185,27 +179,20 @@ const closeOthersTags = () => {
     moveToCurrentTag();
   });
 };
-const closeAllTags = (view: RouteLocationNormalized) => {
+const closeAllTags = () => {
   proxy?.$tab.closeAllPage().then(({ visitedViews }) => {
     if (affixTags.value.some((tag) => tag.path === route.path)) {
       return;
     }
-    toLastView(visitedViews, view);
+    toLastView(visitedViews);
   });
 };
-const toLastView = (visitedViews: RouteLocationNormalized[], view?: RouteLocationNormalized) => {
+const toLastView = (visitedViews: RouteLocationNormalized[]) => {
   const latestView = visitedViews.slice(-1)[0];
   if (latestView) {
     router.push(latestView.fullPath as string);
   } else {
-    // now the default is to redirect to the home page if there is no tags-view,
-    // you can adjust it according to your needs.
-    if (view?.name === 'Dashboard') {
-      // to reload home page
-      router.replace({ path: '/redirect' + view?.fullPath });
-    } else {
-      router.push('/');
-    }
+    void router.push('/').then(() => addTags());
   }
 };
 const openMenu = (tag: RouteLocationNormalized, e: MouseEvent) => {
@@ -222,8 +209,8 @@ const openMenu = (tag: RouteLocationNormalized, e: MouseEvent) => {
   }
 
   top.value = e.clientY;
-  visible.value = true;
   selectedTag.value = tag;
+  visible.value = true;
 };
 const closeMenu = () => {
   visible.value = false;

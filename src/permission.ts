@@ -9,6 +9,7 @@ import { useUserStore } from '@/store/modules/user';
 import { useSettingsStore } from '@/store/modules/settings';
 import { usePermissionStore } from '@/store/modules/permission';
 import { ElMessage } from 'element-plus/es';
+import { findFirstMenu, isMenuEntry } from '@/router/menuEntry';
 
 NProgress.configure({ showSpinner: false });
 const whiteList = ['/login', '/register', '/social-callback', '/register*', '/register/*'];
@@ -28,6 +29,8 @@ router.beforeEach(async (to, from, next) => {
     } else if (isWhiteList(to.path)) {
       next();
     } else {
+      const permissionStore = usePermissionStore();
+      let routesAdded = false;
       if (useUserStore().roles.length === 0) {
         isRelogin.show = true;
         // 判断当前用户是否已拉取完user_info信息
@@ -36,18 +39,24 @@ router.beforeEach(async (to, from, next) => {
           await useUserStore().logout();
           ElMessage.error(err);
           next({ path: '/' });
+          return;
         } else {
           isRelogin.show = false;
-          const accessRoutes = await usePermissionStore().generateRoutes();
+          const accessRoutes = await permissionStore.generateRoutes();
           // 根据roles权限生成可访问的路由表
           accessRoutes.forEach((route) => {
             if (!isHttp(route.path)) {
               router.addRoute(route); // 动态添加可访问路由表
             }
           });
-          // @ts-expect-error hack方法 确保addRoutes已完成
-          next({ path: to.path, replace: true, params: to.params, query: to.query, hash: to.hash, name: to.name as string }); // hack方法 确保addRoutes已完成
+          routesAdded = true;
         }
+      }
+      if (isMenuEntry(to.path)) {
+        const firstMenu = findFirstMenu(permissionStore.getSidebarRoutes());
+        next({ path: firstMenu?.path ?? '/401', query: firstMenu?.query, replace: true });
+      } else if (routesAdded) {
+        next({ path: to.path, replace: true, query: to.query, hash: to.hash });
       } else {
         next();
       }
