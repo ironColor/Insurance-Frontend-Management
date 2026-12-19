@@ -14,7 +14,7 @@
                 </button>
             </nav>
 
-            <el-alert v-if="loadFailed" title="产品配置加载失败，请刷新后重试" type="error" :closable="false" show-icon />
+            <el-alert v-if="loadFailed" :title="loadError" type="error" :closable="false" show-icon />
             <main class="config-body">
                 <section v-show="activeTab === 'basic'" class="plan-content">
                     <el-alert
@@ -471,11 +471,7 @@
                                     </el-upload>
                                 </el-form-item>
                                 <el-form-item v-else :label="isProductFileForm ? '文件内容' : '协议内容'" required class="agreement-editor-item">
-                                    <Editor
-                                        v-model="agreementForm.content"
-                                        :min-height="isProductFileForm ? 250 : 320"
-                                        :table-paste="isProductFileForm"
-                                    />
+                                    <Editor v-model="agreementForm.content" :min-height="isProductFileForm ? 250 : 320" />
                                 </el-form-item>
 
                                 <div v-if="isProductFileForm" class="agreement-form-grid agreement-meta-grid">
@@ -560,6 +556,7 @@ import { createProductConfig, toProductRequest } from '@/api/product/productMana
 import { findUnconfirmedCoverageGroup } from '@/api/product/productManagement/coverage';
 import { findInvalidCoveragePeriod, findInvalidProtectionAmount, productImageError } from '@/api/product/productManagement/validation';
 import { uploadProductFile } from '@/api/product/uploadImage';
+import { hasRequestErrorNotification } from '@/utils/request';
 import type {
     AgreementConfigItem,
     AgreementConfigType,
@@ -612,7 +609,8 @@ const productIndex = ref(0);
 const planIndex = ref(0);
 const saving = ref(false);
 const loading = ref(false);
-const loadFailed = ref(false);
+const loadError = ref('');
+const loadFailed = computed(() => Boolean(loadError.value));
 const mediaUploading = ref(false);
 const thumbnailUpload = shallowRef<Promise<string>>();
 const agreementUploading = ref(false);
@@ -854,7 +852,7 @@ const saveAgreementConfig = async () => {
         proxy?.$modal.msgSuccess(form.productId == null ? '已加入配置，请保存产品以提交' : `${documentName}保存成功`);
     } catch {
         if (submitted) {
-            loadFailed.value = true;
+            loadError.value = '产品配置加载失败，请刷新后重试';
             proxy?.$modal.msgWarning(`${documentName}已保存，但列表刷新失败，请刷新后继续编辑`);
         }
     } finally {
@@ -1104,11 +1102,10 @@ const save = async (draft: boolean) => {
     } catch (error) {
         if (router.currentRoute.value !== saveRoute) return;
         if (submitted) {
-            loadFailed.value = true;
-            proxy?.$modal.msgWarning('配置已保存，但回读失败，请刷新后再编辑');
+            loadError.value = '配置已保存，但回读失败，请刷新后再编辑';
             if (isNew) await router.replace({ name: 'ProductConfig', params: { id: String(form.productId) }, query: { tab: activeTab.value } });
-        } else if (error instanceof Error) {
-            if (error.message.includes('未返回产品ID')) loadFailed.value = true;
+        } else if (error instanceof Error && !hasRequestErrorNotification(error)) {
+            if (error.message.includes('未返回产品ID')) loadError.value = '保存状态暂未确认，请刷新后再编辑';
             proxy?.$modal.msgError(error.message);
         }
     } finally {
@@ -1122,7 +1119,7 @@ const resetConfigurationState = () => {
     productIndex.value = 0;
     planIndex.value = 0;
     activeTab.value = 'basic';
-    loadFailed.value = false;
+    loadError.value = '';
     agreementDialogVisible.value = false;
     agreementUploadSequence += 1;
     agreementUploading.value = false;
@@ -1153,7 +1150,7 @@ const loadConfiguration = async () => {
         if (departmentResult.status === 'fulfilled') departmentTree.value = departmentResult.value;
         if (dictionaryResult.status === 'fulfilled') Object.assign(dictionaries, dictionaryResult.value);
         if (configResult.status === 'rejected') {
-            loadFailed.value = true;
+            loadError.value = '产品配置加载失败，请刷新后重试';
             if (configResult.reason instanceof Error) proxy?.$modal.msgError(configResult.reason.message);
             return;
         }

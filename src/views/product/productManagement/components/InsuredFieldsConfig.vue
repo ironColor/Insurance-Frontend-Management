@@ -483,7 +483,9 @@ watch(
   margin: 0;
 }
 :global(.business-rule-popper) {
-  min-width: 430px !important;
+  /* 面板宽度随选项内容自适应，不再写死 430px 导致右侧大片空白；!important 防止 fit-input-width 场景下内联宽度覆盖 */
+  width: max-content !important;
+  max-width: 80vw;
 }
 :global(.business-rule-popper .el-select-dropdown__item) {
   overflow: visible;

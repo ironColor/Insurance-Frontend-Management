@@ -14,6 +14,8 @@ import router from '@/router';
 
 const encryptHeader = 'encrypt-key';
 let downloadLoadingInstance: LoadingInstance;
+const notifiedRequestErrors = new WeakSet<Error>();
+export const hasRequestErrorNotification = (error: unknown) => error instanceof Error && notifiedRequestErrors.has(error);
 // 是否显示重新登录
 export const isRelogin = { show: false };
 export const globalHeaders = () => {
@@ -151,12 +153,11 @@ service.interceptors.response.use(
         });
       }
       return Promise.reject('无效的会话，或者会话已过期，请重新登录。');
-    } else if (code === HttpStatus.SERVER_ERROR) {
-      ElMessage({ message: msg, type: 'error' });
-      return Promise.reject(new Error(msg));
-    } else if (code === HttpStatus.WARN) {
-      ElMessage({ message: msg, type: 'warning' });
-      return Promise.reject(new Error(msg));
+    } else if (code === HttpStatus.SERVER_ERROR || code === HttpStatus.WARN) {
+      const error = new Error(msg);
+      ElMessage({ message: msg, type: code === HttpStatus.WARN ? 'warning' : 'error' });
+      notifiedRequestErrors.add(error);
+      return Promise.reject(error);
     } else if (code !== HttpStatus.SUCCESS) {
       ElNotification.error({ title: msg });
       return Promise.reject('error');
@@ -174,6 +175,7 @@ service.interceptors.response.use(
       message = '系统接口' + message.substr(message.length - 3) + '异常';
     }
     ElMessage({ message: message, type: 'error', duration: 5 * 1000 });
+    if (error instanceof Error) notifiedRequestErrors.add(error);
     return Promise.reject(error);
   }
 );
