@@ -297,7 +297,7 @@
                                 <el-input v-model="x.title" placeholder="请输入内容标题" />
                             </el-form-item>
                             <el-form-item label="阅读内容" required class="read-content-item">
-                                <Editor v-model="x.content" :min-height="120" auto-height />
+                                <Editor v-model="x.content" :min-height="120" auto-height table-paste />
                             </el-form-item>
                             <div class="read-settings-grid">
                                 <el-form-item v-if="!x.important" label="排序" class="read-sort-item">
@@ -471,7 +471,7 @@
                                     </el-upload>
                                 </el-form-item>
                                 <el-form-item v-else :label="isProductFileForm ? '文件内容' : '协议内容'" required class="agreement-editor-item">
-                                    <Editor v-model="agreementForm.content" :min-height="isProductFileForm ? 250 : 320" />
+                                    <Editor v-model="agreementForm.content" :min-height="isProductFileForm ? 250 : 320" table-paste />
                                 </el-form-item>
 
                                 <div v-if="isProductFileForm" class="agreement-form-grid agreement-meta-grid">
@@ -765,11 +765,14 @@ const formatCurrentTime = () => {
     const pad = (value: number) => String(value).padStart(2, '0');
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 };
-const hasEditorContent = (content = '') =>
-    content
-        .replace(/<[^>]*>/g, '')
-        .replace(/&nbsp;/g, '')
-        .trim().length > 0;
+const hasEditorContent = (content = '', allowImageOnly = false) => {
+    const template = document.createElement('template');
+    template.innerHTML = content;
+    return (
+        Boolean(template.content.textContent?.trim()) ||
+        (allowImageOnly && Array.from(template.content.querySelectorAll('img[src]')).some((image) => Boolean(image.getAttribute('src')?.trim())))
+    );
+};
 const isHttpLink = (value: string) => {
     try {
         const url = new URL(value);
@@ -800,7 +803,7 @@ const saveAgreementConfig = async () => {
         return;
     }
     const contentType = agreementForm.contentType || 'text';
-    if (contentType === 'text' && !hasEditorContent(agreementForm.content)) {
+    if (contentType === 'text' && !hasEditorContent(agreementForm.content, isProductFileForm.value)) {
         proxy?.$modal.msgWarning(isProductFileForm.value ? '请填写文件内容' : '请填写协议内容');
         return;
     }
