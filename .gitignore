@@ -23,6 +23,7 @@ selenium-debug.log
 !src/api/product/productManagement/__tests__/mapper.test.ts
 !src/api/product/productManagement/__tests__/validation.test.ts
 !src/store/modules/__tests__/tagsView.test.ts
+!src/router/__tests__/menuEntry.test.ts
 
 package-lock.json
 yarn.lock
