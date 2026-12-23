@@ -1,4 +1,14 @@
-## 平台简介
+# 正方形保险 PC 管理后台
+
+本仓库维护产品及方案、首页横幅、合作保险公司、订单和组织权限等后台功能。
+
+- [开发交接入口](./docs/开发交接入口.md)
+- [项目说明](./项目说明.md)
+- [接口与数据模型](./docs/接口与数据模型.md)
+- [后续开发指南](./docs/后续开发指南.md)
+- [两端功能现状与二期对照](/Users/macbook/Desktop/Insurance/Insurance-Frontend/docs/两端功能现状与二期对照.md)
+
+## 基础框架简介
 
 - 本仓库为前端技术栈 [Vue3](https://v3.cn.vuejs.org) + [TS](https://www.typescriptlang.org/) + [Element Plus](https://element-plus.org/zh-CN) + [Vite](https://cn.vitejs.dev) 版本。
 - 成员项目: 基于 vben5(ant-design-vue) 的前端项目 [ruoyi-plus-vben5](https://github.com/imdap/ruoyi-plus-vben5)
@@ -11,7 +21,7 @@
 | 🔥 分布式集群框架 | RuoYi-Vue-Plus   | - [Gitee](https://gitee.com/dromara/RuoYi-Vue-Plus)<br> - [GitHub](https://github.com/dromara/RuoYi-Vue-Plus)<br> - [GitCode](https://gitcode.com/dromara/RuoYi-Vue-Plus)      |
 | 🔥 微服务框架   | RuoYi-Cloud-Plus | - [Gitee](https://gitee.com/dromara/RuoYi-Cloud-Plus)<br>- [GitHub](https://github.com/dromara/RuoYi-Cloud-Plus)<br> - [GitCode](https://gitcode.com/dromara/RuoYi-Cloud-Plus) |
 
-## 分支说明
+## 上游框架分支说明
 
 - ts分支(稳定发布主分支 生产可用)
 - dev分支(开发分支 开发过程中使用)

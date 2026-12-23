@@ -20,6 +20,17 @@ const isWhiteList = (path: string) => {
 
 router.beforeEach(async (to, from, next) => {
   NProgress.start();
+  if (to.name === 'SalesLogin' || to.name === 'SalesHome') {
+    const destination = getToken() ? 'SalesHome' : 'SalesLogin';
+    if (to.name === destination) {
+      useSettingsStore().setTitle(to.meta.title as string);
+      next();
+    } else {
+      next({ name: destination, replace: true });
+    }
+    return;
+  }
+
   if (getToken()) {
     to.meta.title && useSettingsStore().setTitle(to.meta.title as string);
     /* has token*/

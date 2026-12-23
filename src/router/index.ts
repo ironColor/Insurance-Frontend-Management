@@ -48,6 +48,20 @@ export const constantRoutes: RouteRecordRaw[] = [
     hidden: true
   },
   {
+    path: '/sales/login',
+    name: 'SalesLogin',
+    component: () => import('@/views/sales/login.vue'),
+    meta: { title: '销售端登录' },
+    hidden: true
+  },
+  {
+    path: '/sales',
+    name: 'SalesHome',
+    component: () => import('@/views/sales/index.vue'),
+    meta: { title: '销售端' },
+    hidden: true
+  },
+  {
     path: '/register',
     component: () => import('@/views/register.vue'),
     hidden: true
