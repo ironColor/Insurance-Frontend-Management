@@ -1134,7 +1134,8 @@ const resetConfigurationState = () => {
 };
 const cancelConfiguration = () => {
     resetConfigurationState();
-    proxy?.$tab.closeOpenPage({ path: route.meta.activeMenu || '/product/product', replace: true });
+    const productList = router.getRoutes().find((record) => record.meta.productList);
+    proxy?.$tab.closeOpenPage({ path: productList?.path ?? '/', replace: true });
 };
 const loadConfiguration = async () => {
     const configurationRoute = router.currentRoute.value;

@@ -88,6 +88,9 @@ export const usePermissionStore = defineStore('permission', () => {
       } else if (route.component?.toString() === 'InnerLink') {
         route.component = InnerLink;
       } else {
+        if (route.component === 'product/product/index' || route.component === 'product/productManagement/index') {
+          route.meta = { ...route.meta, productList: true };
+        }
         route.component = loadView(route.component, route.name as string);
       }
       if (route.children != null && route.children && route.children.length) {
