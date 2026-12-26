@@ -6,6 +6,7 @@ declare module 'vue-router' {
     affix?: boolean;
     noCache?: boolean;
     activeMenu?: string;
+    productList?: boolean;
     icon?: string;
     breadcrumb?: boolean;
   }

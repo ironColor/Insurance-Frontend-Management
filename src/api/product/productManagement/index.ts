@@ -133,7 +133,7 @@ export const getProductQrCode = async (productId: ProductId): Promise<Blob> => {
       productId,
       page: 'pages/index/index',
       params: { productId: String(productId) },
-      encodeMode: 'KV',
+      encodeMode: 'SHORT_CODE',
       width: 430
     },
     responseType: 'blob'
